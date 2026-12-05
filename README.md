@@ -1,9 +1,31 @@
 # Zelda Maker
 
-Private, standalone Windows game-building tool for creating complete new native Zelda adventures for personal use. Nintendo's original hardware is the output target; the editor is not a browser game. Mario Maker is the interaction reference, not an implementation dependency.
+Zelda Maker is a standalone Windows editor for creating original adventures with native Nintendo ROM output. Its goal is to make retro adventure creation as intuitive as Super Mario Maker, without requiring knowledge of ROM addresses, tile IDs or sprite banks.
 
-Status: Roadmap 00, foundation draft. Legacy v0.4.3.1 is a historical proof of concept. No new application or release is claimed.
+## Project status
 
-Start with [product scope](docs/PRODUCT.md), [roadmap](ROADMAP.md), [legacy assessment](docs/LEGACY-ASSESSMENT.md), [architecture decision](docs/ARCHITECTURE.md), [signing and release policy](RELEASE.md), and [handover](HANDOVER.md).
+**Roadmap 00 — Product & Technical Foundation.** The new application is in planning and technical validation; no downloadable release is available yet. Legacy v0.4.3.1 was a proof of concept, not the current product.
 
-M8 standards are adopted contextually; see [M8](https://github.com/Zeekroket/M8). This does not enroll the project into the commercial M8 portfolio or approve external distribution. Source ROMs and generated Nintendo assets remain local and are not included.
+## Planned capabilities
+
+- Visual world and dungeon editing with a unified catalog of authentic, correctly composed and colored ROM-derived assets.
+- Place, replace, drag, remove, copy and undo through consistent controls.
+- Complete support for terrain, objects, buildings, NPCs, enemies, bosses, items, entrances, dungeons, dialogue and quests.
+- Local project management, reproducible native ROM builds and SameBoy Build & Play.
+
+| Platform | Status |
+| --- | --- |
+| Game Boy / Game Boy Color — Link's Awakening DX v1.2 | First target |
+| Super Nintendo — A Link to the Past | Future target |
+
+## Local content and independent development
+
+Users provide their own compatible, lawfully obtained ROM. Original ROMs, extracted game graphics and audio, user projects and generated ROMs remain local. No Nintendo ROMs or assets are included. Original input files must remain unchanged. No mandatory account, cloud service or AI, and no telemetry.
+
+This is an unofficial independent project, not affiliated with or endorsed by Nintendo. The repository is public; a software license and public distribution decision are pending. Public visibility alone does not grant permission to reuse or redistribute the code or third-party content.
+
+## Development
+
+See the [product scope](docs/PRODUCT.md), [roadmap](ROADMAP.md), [legacy assessment](docs/LEGACY-ASSESSMENT.md), [architecture proposal](docs/ARCHITECTURE.md), [contribution workflow](CONTRIBUTING.md), [signing and release policy](RELEASE.md), [changelog](CHANGELOG.md) and [handover](HANDOVER.md).
+
+The project applies M8 development principles through the public, self-contained [contribution workflow](CONTRIBUTING.md). No commercial portfolio membership or release approval is implied.

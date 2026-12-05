@@ -9,7 +9,7 @@ Status: open. Reset direction approved 2026-12-05. Foundation documents are draf
 | WP-03 | Technology & Architecture | Proposed / spike pending | Compare alternatives; measured spike and maintainer decision |
 | WP-04 | ROM Engine & Asset Research | Open | Complete versioned inventory and verification plan |
 | WP-05 | UX Design & Interaction Model | Open | Maker workflow, accessibility and reference prototype |
-| WP-06 | Repository & Development Standards | Draft / local setup pending | Independent private repo, issue/PR policy and authoritative roadmap |
+| WP-06 | Repository & Development Standards | Draft / repository initialized | Independent public repo, issue/PR policy, authoritative roadmap and maintained README/About |
 | WP-07 | Build & Code Signing | Policy draft / blocked locally | First actual signed Windows build and verification |
 | WP-08 | Storage, Security & Dependencies | Draft / review | Data paths, inventory, threat and recovery plan |
 | WP-09 | Automated Testing & CI | Open | Product-owned tests and exact-head CI |
@@ -17,4 +17,4 @@ Status: open. Reset direction approved 2026-12-05. Foundation documents are draf
 | WP-11 | M8-Dev Integration | Open | Product-owned runner entry points and isolated evidence |
 | WP-12 | Foundation Acceptance | Open | Explicit maintainer acceptance of foundation and remaining risks |
 
-Next decision: WP-03 architecture spike, before selecting implementation stack. A new v0.1.0 is a future milestone, not an existing release. Preserve the legacy v0.4.3.1 archive separately.
+Current action: [#1 / PR #2](https://github.com/Zeekroket/Zelda-Maker/pull/2) aligns WP-01/WP-06 public scope and development documentation. Verify About metadata and obtain explicit merge approval; this change does not complete either work package. Next decision: WP-03 architecture spike, before selecting implementation stack. A new v0.1.0 is a future milestone, not an existing release. Preserve the legacy v0.4.3.1 archive separately.
