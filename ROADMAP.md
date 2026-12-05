@@ -1,0 +1,20 @@
+# Roadmap 00 — Product & Technical Foundation
+
+Status: open. Reset direction approved 2026-12-05. Foundation documents are drafts, not accepted gates.
+
+| ID | Work package | State | Exit criterion |
+| --- | --- | --- | --- |
+| WP-01 | Product Vision & Scope | Documented / review | Explicit scope and acceptance outcomes |
+| WP-02 | Legacy POC Assessment | Draft evidence available | Inventory, reproducible baseline and reuse decisions reviewed |
+| WP-03 | Technology & Architecture | Proposed / spike pending | Compare alternatives; measured spike and maintainer decision |
+| WP-04 | ROM Engine & Asset Research | Open | Complete versioned inventory and verification plan |
+| WP-05 | UX Design & Interaction Model | Open | Maker workflow, accessibility and reference prototype |
+| WP-06 | Repository & Development Standards | Draft / local setup pending | Independent private repo, issue/PR policy and authoritative roadmap |
+| WP-07 | Build & Code Signing | Policy draft / blocked locally | First actual signed Windows build and verification |
+| WP-08 | Storage, Security & Dependencies | Draft / review | Data paths, inventory, threat and recovery plan |
+| WP-09 | Automated Testing & CI | Open | Product-owned tests and exact-head CI |
+| WP-10 | Installer & Portable Distribution | Open | Approved distribution model and actual artifact/upgrade tests |
+| WP-11 | M8-Dev Integration | Open | Product-owned runner entry points and isolated evidence |
+| WP-12 | Foundation Acceptance | Open | Explicit maintainer acceptance of foundation and remaining risks |
+
+Next decision: WP-03 architecture spike, before selecting implementation stack. A new v0.1.0 is a future milestone, not an existing release. Preserve the legacy v0.4.3.1 archive separately.

@@ -1,0 +1,7 @@
+# Asset model and rendering requirements — candidates for WP-04/05
+
+A catalog is a maker-facing inventory, not a dump of IDs. Every record must identify its ROM version, asset kind, native ID, relevant context (tileset/palette/sprite slots), original references, footprint, render status, placement semantics, constraints and evidence status. Logical assets may compose multiple tiles/records. Native IDs may have multiple distinct appearances. Background tiles, object macros, runtime entities, inventory/chest items and warps must not be conflated.
+
+Build a complete read-only inventory before enabling additional writes. Reconcile all discovered records and contexts; mark verified, unresolved, runtime-only, or unsupported explicitly. Do not count a placeholder as an authentic sprite or a successfully written record as playable. Derive CGB sprite palettes and composition from verified ROM data/engine behavior and compare with emulator references. Keep technical diagnostics accessible without dominating the main palette.
+
+UX acceptance: a central canvas, compact visual asset categories, placement preview, direct replace, move, erase, eyedropper, undo, clear contextual warnings, A2 default. A future complete catalog includes doors, houses, fences, cliffs, water, pathways, terrain variants, characters, enemies, bosses and items. Scope of the first implementation is a representative end-to-end slice, not a claim that the full catalog is complete. Full coverage remains the product requirement.

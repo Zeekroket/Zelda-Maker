@@ -1,0 +1,9 @@
+# Build, signing and release policy — WP-07/10 draft
+
+Reference: [Media M8 build](https://github.com/Zeekroket/Media-M8/blob/main/scripts/build.ps1), [release policy](https://github.com/Zeekroket/Media-M8/blob/main/RELEASE.md), [M8 Standards](https://github.com/Zeekroket/M8/blob/main/docs/STANDARDS.md).
+
+Target: signed Windows executable and, when implemented, signed installer. Build script `scripts/build.ps1` with explicit `-Sign`; installer script `scripts/build-installer.ps1 -Sign`. Scripts are not implemented yet; they depend on the accepted architecture. Signing is explicit, never automatic in ordinary CI/build. Candidate publisher subject `CN=Zeekroket`, Windows CurrentUser certificate store, Authenticode SHA-256, DigiCert timestamp endpoint (same convention as Media M8). Confirm actual certificate identity, intended use and trust on the maintainer's machine; pin the selected certificate thumbprint for release evidence. No private key, PFX, credentials or certificate exports in source or chat.
+
+Stage output before signing; abort on missing certificate/private key, signing failure or invalid verification; preserve last good artifact. Verify using Get-AuthenticodeSignature, expected signer and timestamp, then compute final SHA-256. Test the actual signed executable/installer. A trusted signature does not establish safety or guarantee SmartScreen reputation. Do not sign third-party SameBoy binaries or ROMs with our identity. A signed executable may require a separate official runtime; review actual packaging and dependency obligations before distribution. Private usage is not a blanket copyright exception.
+
+Record exact commit, clean state, build environment, dependency inventory, artifact digests, local/CI/manual evidence and QG-01 through QG-09 individually. Release approval is separate from build, signature verification, merge and functional checks. No external publication in current scope. No signing has occurred for the reset.
