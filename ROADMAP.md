@@ -1,15 +1,15 @@
 # Roadmap 00 — Product & Technical Foundation
 
-Status: open. Reset direction approved 2026-12-05. Foundation documents are drafts, not accepted gates.
+Status: open. Reset direction approved 2026-12-05. Public scope documentation accepted through #1 / PR #2; remaining work package and product gate acceptance is separate.
 
 | ID | Work package | State | Exit criterion |
 | --- | --- | --- | --- |
-| WP-01 | Product Vision & Scope | Documented / review | Explicit scope and acceptance outcomes |
+| WP-01 | Product Vision & Scope | Scope documentation merged / acceptance review | Explicit scope and acceptance outcomes |
 | WP-02 | Legacy POC Assessment | Draft evidence available | Inventory, reproducible baseline and reuse decisions reviewed |
 | WP-03 | Technology & Architecture | Proposed / spike pending | Compare alternatives; measured spike and maintainer decision |
 | WP-04 | ROM Engine & Asset Research | Open | Complete versioned inventory and verification plan |
 | WP-05 | UX Design & Interaction Model | Open | Maker workflow, accessibility and reference prototype |
-| WP-06 | Repository & Development Standards | Draft / repository initialized | Independent public repo, issue/PR policy, authoritative roadmap and maintained README/About |
+| WP-06 | Repository & Development Standards | Repository initialized / governance review | Independent public repo, issue/PR policy, authoritative roadmap and maintained README/About |
 | WP-07 | Build & Code Signing | Policy draft / blocked locally | First actual signed Windows build and verification |
 | WP-08 | Storage, Security & Dependencies | Draft / review | Data paths, inventory, threat and recovery plan |
 | WP-09 | Automated Testing & CI | Open | Product-owned tests and exact-head CI |
@@ -17,4 +17,4 @@ Status: open. Reset direction approved 2026-12-05. Foundation documents are draf
 | WP-11 | M8-Dev Integration | Open | Product-owned runner entry points and isolated evidence |
 | WP-12 | Foundation Acceptance | Open | Explicit maintainer acceptance of foundation and remaining risks |
 
-Current action: [#1 / PR #2](https://github.com/Zeekroket/Zelda-Maker/pull/2) aligns WP-01/WP-06 public scope and development documentation. Verify About metadata and obtain explicit merge approval; this change does not complete either work package. Next decision: WP-03 architecture spike, before selecting implementation stack. A new v0.1.0 is a future milestone, not an existing release. Preserve the legacy v0.4.3.1 archive separately.
+Accepted: [#1 / PR #2](https://github.com/Zeekroket/Zelda-Maker/pull/2) squash merged at `23d78caa9619f252786641405b4378b3da16147f`; issue closed and public About verified. Current: [#3](https://github.com/Zeekroket/Zelda-Maker/issues/3) completes repository governance; review WP-01 and WP-06 against their exit criteria separately. Next decision: WP-03 architecture spike, before selecting implementation stack. A new v0.1.0 is a future milestone, not an existing release. Preserve the legacy v0.4.3.1 archive separately.
