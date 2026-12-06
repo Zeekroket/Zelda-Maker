@@ -22,6 +22,8 @@
 
 2026-12-06 — WP-07 [#17](https://github.com/Zeekroket/Zelda-Maker/issues/17): maintainer Windows signed foundation run reported 7/7 steps PASS and final PASS at `bf755ddc92cf5610e9241f4e77491e8aa10f69c5`. Explicit bounded acceptance; PR #20 squash merged at `5353ad1df4843b5e96fbbebe843a042f214037f1` with identical tree, #17 closed. Detailed local hashes/logs not independently inspected. Roadmap 00 progress: 8/12 accepted. Full editor, artifact provenance, recovery and release remain outstanding.
 
-Current: WP-09 [#21](https://github.com/Zeekroket/Zelda-Maker/issues/21), product-owned unsigned regression and Windows CI candidate. See [test contract](docs/TESTING.md); exact-head run pending. Next WP-10 and WP-11. No release or migration; preserve local ROMs and SameBoy paths.
+2026-12-06 — WP-09 [#21](https://github.com/Zeekroket/Zelda-Maker/issues/21) accepted. Exact-head CI `bfd47fd132ac80159f3e02fc0e2e6bb583ba2948`: 6 build + 18 regression checks PASS. PR #22 squash merged at `dd2086adeafbde5ab9a252b83eaeb56ec7f7675c` with identical tree, #21 closed; main CI also succeeded. Node.js 20 action deprecation warning remains dependency maintenance. Roadmap 00 progress: 9/12.
+
+Current: WP-10 [#23](https://github.com/Zeekroket/Zelda-Maker/issues/23), [packaging model](docs/PACKAGING.md), initial Windows x64 per-user installer and portable ZIP source. Exact-head portable CI and explicit signed local installer/package tests pending. No distribution or release. Next WP-11 and WP-12. Preserve local ROMs, projects and emulator.
 
 Full semantic and functional coverage remains tracked in [issue #14](https://github.com/Zeekroket/Zelda-Maker/issues/14). This obligation stays open independently of the accepted WP-04 structural research baseline.
