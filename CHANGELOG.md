@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased — foundation reset
+## Unreleased — Roadmap 00 foundation
 
-- Draft product scope, roadmap, legacy assessment, architecture candidate and signing policy.
-- Preserve legacy v0.4.3.1 as historical evidence.
-- No new executable, installer or release.
-- Align public editor scope and README/About maintenance with local-only game content; license and distribution decisions remain open.
-- Clarify the first supported ROM version, complete category scope, maker interactions and standalone public contributor requirements.
+- Adopt standalone Windows C#/.NET 10 LTS/WPF architecture and Link's Awakening DX v1.2 as first supported ROM target; preserve complete native asset scope and external SameBoy workflow.
+- Preserve the bounded legacy v0.4.3.1 reference, versioned structural inventory, asset contract and accepted maker UX reference. Full semantic and appearance reconciliation remains open.
+- Add first WPF development shell, isolated build, explicit Authenticode signing, product-owned regression and exact-head Windows CI.
+- Add local development portable ZIP and per-user Inno Setup installer, mode detection and tested same-version installation lifecycle.
+- Validate local M8-Dev v0.2.3 integration; local tools merge confirmation remains a foundation closure condition.
+- Record foundation acceptance boundaries and outstanding product-wide quality gates. No functional ROM editor, v0.1.0, published binary release or approved distribution/license.
+
+See [foundation acceptance](docs/FOUNDATION-ACCEPTANCE.md) and [roadmap](ROADMAP.md).
