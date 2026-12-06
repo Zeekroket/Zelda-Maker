@@ -1,5 +1,7 @@
 using System.Windows;
 using System.IO;
+using ZeldaMaker.Core;
+using ZeldaMaker.GameBoy;
 
 namespace ZeldaMaker;
 
@@ -20,6 +22,11 @@ public partial class App : Application
                 if (e.Args[0] == "--smoke-test-installed" &&
                     (paths.Mode != "installed" || paths.Root != Path.Combine(local, "Zeekroket", "Zelda-Maker")))
                     throw new InvalidOperationException("Installed mode mismatch.");
+                // Exercise both published first-party libraries in every packaged smoke test.
+                var session = new EditorSession(new ProjectState(new ProjectId(Guid.NewGuid())),
+                    LinkAwakeningDxProfile.DefaultEditorRoom);
+                if (session.CurrentRoom.Room != 0xA2 || session.CanUndo || session.CanRedo)
+                    throw new InvalidOperationException("Editor core initialization failed.");
                 var window = new MainWindow();
                 MainWindow = window;
                 window.Show();

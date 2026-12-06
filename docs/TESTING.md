@@ -21,3 +21,7 @@ CI uses Windows hosted runners, read-only repository permissions, exact PR head 
 Separate development, functional, acceptance and release evidence. No protected fixtures or private reports in public Git or hosted CI. Product-owned tests are intended for the existing M8-Dev runner; see [integration contract](M8-DEV.md). Actual runner integration validation is WP-11. Current tests cannot pass unimplemented features or all QG-01 through QG-09 gates.
 
 The actual WP-07 signed shell passed on the maintainer machine at head `bf755ddc92cf5610e9241f4e77491e8aa10f69c5`; PR #20 merged with identical tree at `5353ad1df4843b5e96fbbebe843a042f214037f1`. This is separate from the unsigned WP-09 run.
+
+## R01-WP-01 — Editor core regression candidate
+
+The existing unsigned regression entry point additionally restores and runs the package-free net10.0 console regression from the owned exact-commit build source, recording the log and named results in the existing report. It exercises independent assembly boundaries, typed identities, immutable snapshot ownership, placement/replace/move/remove, multi-record atomicity, undo/redo, navigation and stale/invalid/no-op rejection. The WPF apphost smoke test loads both first-party libraries; package allowlists include them and existing lifecycle tests remain required. These synthetic tests do not establish native placement, collision, parsing, rendering, persistence or gameplay. Exact-head CI and local M8-Dev evidence are pending until actually run.

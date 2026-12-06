@@ -28,6 +28,8 @@ AllowNoIcons=yes
 [Files]
 Source: "{#PayloadDir}\ZeldaMaker.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\ZeldaMaker.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\ZeldaMaker.Core.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\ZeldaMaker.GameBoy.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\ZeldaMaker.deps.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\ZeldaMaker.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\installed.flag"; DestDir: "{app}"; Flags: ignoreversion

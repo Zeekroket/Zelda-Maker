@@ -15,4 +15,8 @@
     <Company>Zeekroket</Company>
     <Product>Zelda Maker</Product>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ZeldaMaker.Core/ZeldaMaker.Core.csproj" />
+    <ProjectReference Include="../ZeldaMaker.GameBoy/ZeldaMaker.GameBoy.csproj" />
+  </ItemGroup>
 </Project>
