@@ -1,6 +1,6 @@
 # Roadmap 01 — Functional Game Boy Color Editor
 
-Status: active; 2/12 work packages accepted. Scope approved on 2026-12-06; planning [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30) merged through PR #31. Development version remains 0.1.0-dev; no release or tag authorized.
+Status: active; 3/12 work packages accepted. Scope approved on 2026-12-06; planning [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30) merged through PR #31. Development version remains 0.1.0-dev; no release or tag authorized.
 
 ## Goal and scope
 
@@ -18,7 +18,7 @@ P0 = required functional implementation; P1 = mandatory qualification and accept
 | --- | --- | --- | --- | --- |
 | R01-WP-01 | Editor Core & Solution Structure | P0 | Roadmap 00 | Accepted ([#32](https://github.com/Zeekroket/Zelda-Maker/issues/32)) |
 | R01-WP-02 | ROM Identity & Native Reader | P0 | 01 | Accepted ([#36](https://github.com/Zeekroket/Zelda-Maker/issues/36)) |
-| R01-WP-03 | Room, Map & Native Data Model | P0 | 02 | Planned |
+| R01-WP-03 | Room, Map & Native Data Model | P0 | 02 | Accepted ([#40](https://github.com/Zeekroket/Zelda-Maker/issues/40)) |
 | R01-WP-04 | Authentic Game Boy Color Rendering | P0 | 03 | Planned |
 | R01-WP-05 | Logical Asset Catalog | P0 | 03, 04 | Planned |
 | R01-WP-06 | Functional Maker Workspace | P0 | 01, 04, 05 | Planned |
@@ -57,6 +57,8 @@ Goal: distinguish logical rooms, native storage and logical assets.
 - Preserve eleven unresolved slots and seven alternate candidates; recognize shared storage, aliases and record boundaries.
 - Separate object, entity, reward and warp namespaces; preserve unrelated data and unknowns.
 - Baseline: 800 room slots, 789 primary streams, 19,002 object commands including alternates, 1,752 entity placements, 251 known dispatch IDs, 397 warp commands and 348 structural destinations. These are structural counts, not functional asset coverage.
+
+2026-12-07 — R01-WP-03 accepted by maintainer. [#40](https://github.com/Zeekroket/Zelda-Maker/issues/40) closed; [PR #41](https://github.com/Zeekroket/Zelda-Maker/pull/41) squash merged at `916939afc184e56658fa48f005827d91184cf26b` after [PR #39](https://github.com/Zeekroket/Zelda-Maker/pull/39) (`b7496e1c59423d46f7405ed190f8c9da7456a512`). Combined main tree verified against both reviewed heads; only the seven reviewed implementation files added to the reconciled WP-02 documentation tree. Exact reviewed head `8c803b1eec7ca1f1cb44257f84aafa3139bd6f93`: local M8-Dev v0.2.4 PASS_LOCAL, clean source/integrity PASS, 75/75 named assertions (19 model checks), three separate rejection exits and six build steps successful, SDK 10.0.404, zero resolved NuGet packages, nine artifact manifest entries, unsigned. [Exact-head CI](https://github.com/Zeekroket/Zelda-Maker/actions/runs/47717308213) SUCCESS. Authorized local PASS_LOCAL_INVENTORY, 17/17 checks, deterministic schema-1 snapshot and unchanged original ROM identity. All historical structural counts reconciled after correcting revision-specific alternate, sprite and background table interpretations. Nominal 81 background contexts / 2,598 pairs; separately substituting room-07 candidate yields 82 / 2,611. Nine explicit gaps retained. Local structured report and console reviewed; raw ROM/binaries/logs not independently inspected. Cleanup BLOCKED after three attempts; [M8 #22](https://github.com/Zeekroket/M8/issues/22) remains open. Structural acceptance only: no runtime, authentic rendering, editing, gameplay, signing, release or distribution acceptance; #14/#28 remain open. Next R01-WP-04 — Authentic Game Boy Color Rendering.
 
 ### R01-WP-04 — Authentic Game Boy Color Rendering
 
