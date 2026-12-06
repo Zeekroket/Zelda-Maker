@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ZeldaMaker</AssemblyName>
+    <RootNamespace>ZeldaMaker</RootNamespace>
+    <SelfContained>false</SelfContained>
+    <UseAppHost>true</UseAppHost>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.0-dev</Version>
+    <Company>Zeekroket</Company>
+    <Product>Zelda Maker</Product>
+  </PropertyGroup>
+</Project>
