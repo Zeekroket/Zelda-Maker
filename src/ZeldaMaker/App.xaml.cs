@@ -1,4 +1,5 @@
 using System.Windows;
+using System.IO;
 
 namespace ZeldaMaker;
 
@@ -7,10 +8,18 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args.Length == 1 && e.Args[0] == "--smoke-test")
+        if (e.Args.Length == 1 && (e.Args[0] is "--smoke-test" or "--smoke-test-installed" or "--smoke-test-portable"))
         {
             try
             {
+                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var paths = StoragePaths.Resolve(AppContext.BaseDirectory, local);
+                if (e.Args[0] == "--smoke-test-portable" &&
+                    (paths.Mode != "portable" || paths.Root != Path.GetFullPath(AppContext.BaseDirectory)))
+                    throw new InvalidOperationException("Portable mode mismatch.");
+                if (e.Args[0] == "--smoke-test-installed" &&
+                    (paths.Mode != "installed" || paths.Root != Path.Combine(local, "Zeekroket", "Zelda-Maker")))
+                    throw new InvalidOperationException("Installed mode mismatch.");
                 var window = new MainWindow();
                 MainWindow = window;
                 window.Show();
@@ -34,6 +43,17 @@ public partial class App : Application
             return;
         }
 
+        try
+        {
+            _ = StoragePaths.Resolve(AppContext.BaseDirectory,
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Zelda Maker", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
         MainWindow = new MainWindow();
         MainWindow.Show();
     }
