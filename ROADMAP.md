@@ -1,6 +1,6 @@
 # Roadmap 01 — Functional Game Boy Color Editor
 
-Status: active; 1/12 work packages accepted. Scope approved on 2026-12-06; planning [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30) merged through PR #31. Development version remains 0.1.0-dev; no release or tag authorized.
+Status: active; 2/12 work packages accepted. Scope approved on 2026-12-06; planning [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30) merged through PR #31. Development version remains 0.1.0-dev; no release or tag authorized.
 
 ## Goal and scope
 
@@ -17,7 +17,7 @@ P0 = required functional implementation; P1 = mandatory qualification and accept
 | ID | Work package | Priority | Dependencies (R01-WP) | State |
 | --- | --- | --- | --- | --- |
 | R01-WP-01 | Editor Core & Solution Structure | P0 | Roadmap 00 | Accepted ([#32](https://github.com/Zeekroket/Zelda-Maker/issues/32)) |
-| R01-WP-02 | ROM Identity & Native Reader | P0 | 01 | Planned |
+| R01-WP-02 | ROM Identity & Native Reader | P0 | 01 | Accepted ([#36](https://github.com/Zeekroket/Zelda-Maker/issues/36)) |
 | R01-WP-03 | Room, Map & Native Data Model | P0 | 02 | Planned |
 | R01-WP-04 | Authentic Game Boy Color Rendering | P0 | 03 | Planned |
 | R01-WP-05 | Logical Asset Catalog | P0 | 03, 04 | Planned |
@@ -47,6 +47,8 @@ Goal: production read-only ROM reader; reuse verified research knowledge, not le
 - Identify exact supported US v1.2 source identity, size and revision; reject malformed, damaged and unsupported inputs.
 - Validate bounded pointers, banks, offsets, lengths and arithmetic; deterministic reads.
 - Preserve source bytes; synthetic positive and negative checks and authorized local comparison with research inventory.
+
+2026-12-06 — R01-WP-02 accepted by maintainer. [#36](https://github.com/Zeekroket/Zelda-Maker/issues/36) closed; [PR #37](https://github.com/Zeekroket/Zelda-Maker/pull/37) squash merged at `ea3d45535b1413a3bff870a5dde6f0aba2d432e7`. Main tree verified as previous main plus exactly the eight reviewed files from head `7ea4ce1a1e8813a3af38471ad498b0f740fac372` (PR #35 documentation merged first). Local M8-Dev v0.2.3 PASS_LOCAL: 56/56 named assertions including 14 new native-reader assertions; three rejection exits and six build steps separately; exact clean source, integrity PASS, SDK 10.0.404, zero resolved NuGet packages. [Exact-head CI](https://github.com/Zeekroket/Zelda-Maker/actions/runs/47711378548) SUCCESS including unsigned packaging. Authorized local ROM probe PASS_LOCAL_ROM, all six named checks passed; 789 primary rooms, 18,739 non-warp object commands, 391 warps, 800 entity slots, 1,752 placements, 211 distinct observed IDs; deterministic read, modified-image rejection and unchanged source identity. Structured report and console reviewed, raw local ROM/binaries/logs not independently inspected. Cleanup BLOCKED again, [M8 #22](https://github.com/Zeekroket/M8/issues/22). Seven alternate candidates, eleven unresolved slots, storage/context reconciliation remain WP-03/#14; no native writes, rendering, gameplay, signing or release. #14/#28 remain open. Next R01-WP-03.
 
 ### R01-WP-03 — Room, Map & Native Data Model
 
