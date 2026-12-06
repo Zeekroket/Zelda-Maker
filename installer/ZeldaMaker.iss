@@ -37,19 +37,42 @@ Source: "{#PayloadDir}\PACKAGE-README.txt"; DestDir: "{app}"; Flags: ignoreversi
 Name: "{group}\Zelda Maker"; Filename: "{app}\ZeldaMaker.exe"
 
 [Code]
-function HasRuntime(const Framework: String): Boolean;
+function HasStableFramework(const Root, Framework, RequiredFile: String): Boolean;
 var
-  Names: TArrayOfString;
-  I: Integer;
+  Directory, Version: String;
+  FindRec: TFindRec;
 begin
   Result := False;
-  if RegGetValueNames(HKLM64,
-      'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\' + Framework,
-      Names) then
-    for I := 0 to GetArrayLength(Names) - 1 do
-      if (Pos('10.0.', Names[I]) = 1) and
-         (StrToIntDef(Copy(Names[I], 6, Length(Names[I])), -1) >= 0) then
-        Result := True;
+  Directory := AddBackslash(Root) + 'shared\' + Framework;
+  if FindFirst(AddBackslash(Directory) + '10.0.*', FindRec) then
+  begin
+    try
+      repeat
+        Version := FindRec.Name;
+        if (Pos('10.0.', Version) = 1) and
+           (StrToIntDef(Copy(Version, 6, Length(Version)), -1) >= 0) and
+           FileExists(AddBackslash(Directory) + Version + '\' + RequiredFile) then
+        begin
+          Result := True;
+          Break;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function HasDesktopRuntime: Boolean;
+var
+  Root: String;
+begin
+  if not RegQueryStringValue(HKLM64,
+      'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', Root) then
+    Root := ExpandConstant('{pf64}\dotnet');
+  Result := (Root <> '') and FileExists(AddBackslash(Root) + 'dotnet.exe') and
+    HasStableFramework(Root, 'Microsoft.NETCore.App', 'coreclr.dll') and
+    HasStableFramework(Root, 'Microsoft.WindowsDesktop.App', 'PresentationFramework.dll');
 end;
 
 function DirectoryIsEmpty(const Directory: String): Boolean;
@@ -79,7 +102,7 @@ var
   Marker: AnsiString;
 begin
   Result := '';
-  if not (HasRuntime('Microsoft.WindowsDesktop.App') and HasRuntime('Microsoft.NETCore.App')) then
+  if not HasDesktopRuntime then
   begin
     Result := 'Install the official Microsoft .NET 10 Desktop Runtime (x64) separately, then retry. No runtime is downloaded by Zelda Maker.';
     Exit;
