@@ -151,7 +151,7 @@ internal static class NativeReaderTests
             Console.WriteLine("PASS_LOCAL_ROM");
             return 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             // Do not echo the path or exception message from filesystem operations.
             Console.WriteLine("FAIL local-rom-probe (" + ex.GetType().Name + ")");
