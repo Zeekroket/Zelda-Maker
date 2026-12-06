@@ -1,5 +1,13 @@
 # Handover
 
+## Active roadmap
+
+2026-12-06 — Roadmap 00 closed: all 12 bounded foundation packages accepted; [#27](https://github.com/Zeekroket/Zelda-Maker/issues/27) closed, [PR #29](https://github.com/Zeekroket/Zelda-Maker/pull/29) squash merged at `ac3ee7dda0a7b9f71ea87f95da0febc6be7cdbae` with identical tree to exact-head successful CI candidate `22259dadaaf081df8125de50760fdab59a829924`. Local M8-Dev v0.2.3 tools merge confirmed by maintainer console at `0eb30542b56fcc29d6e13ce505834474a7f928bf`.
+
+2026-12-06 — Maintainer approved Roadmap 01 — Functional Game Boy Color Editor, 0/12 accepted. See [ROADMAP.md](ROADMAP.md) and [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30). Scope: first functional vertical slice with complete contextual overworld terrain/object editing, authentic CGB rendering, project persistence/recovery, native ROM/IPS, external SameBoy and original hardware qualification. No reduction of ultimate scope; #14 and #28 remain open. Next: R01-WP-01 after planning PR merge. Preserve architecture and UX, local evidence and original game content. No implementation or release acceptance, signing, distribution or tag authorized by roadmap approval.
+
+## Historical handover
+
 2026-12-05 — Maintainer approved controlled reset and early code signing, retaining the personal-use native Game Boy/SNES goal and M8 principles. Legacy ZIP chain reconstructed and six non-GUI regression suites plus latest GUI suite passed under Linux. This does not qualify the new foundation or Windows release. Full catalog and authentic rendering remain open. No legacy files removed. At that initial assessment no remote repository had been created; no repository merge, signature or release.
 
 2026-12-05 — Initial repository push completed. Maintainer approved public editor repository with strictly local game content and requested maintained README/About metadata. License and public distribution remain undecided; no new application, signing or release. About metadata was subsequently verified.
