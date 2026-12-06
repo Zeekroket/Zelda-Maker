@@ -20,6 +20,8 @@
 
 2026-12-06 — WP-08 storage/security/recovery design accepted and PR #19 squash merged at `6d7a5035ca2258e5ff825437b007bcafb0f8b0f9`; issues #15 and #18 closed. Implementation, failure tests and artifact-specific dependency evidence are outstanding. Roadmap 00 progress: 7/12 accepted.
 
-Current: WP-07 [#17](https://github.com/Zeekroket/Zelda-Maker/issues/17). Minimal product WPF shell and isolated exact-commit build entry point prepared. Windows compile/publish, actual dependency evidence, explicit signing and signed apphost smoke test NOT RUN; maintainer Windows validation required. Preserve the legacy reference and independently verify the full catalog, gameplay and accessibility. WP-07 still requires the actual first signed production build. See ROADMAP.md. Do not claim existing legacy user data migrated or verified. Keep local ROM and SameBoy paths untouched.
+2026-12-06 — WP-07 [#17](https://github.com/Zeekroket/Zelda-Maker/issues/17): maintainer Windows signed foundation run reported 7/7 steps PASS and final PASS at `bf755ddc92cf5610e9241f4e77491e8aa10f69c5`. Explicit bounded acceptance; PR #20 squash merged at `5353ad1df4843b5e96fbbebe843a042f214037f1` with identical tree, #17 closed. Detailed local hashes/logs not independently inspected. Roadmap 00 progress: 8/12 accepted. Full editor, artifact provenance, recovery and release remain outstanding.
+
+Current: WP-09 [#21](https://github.com/Zeekroket/Zelda-Maker/issues/21), product-owned unsigned regression and Windows CI candidate. See [test contract](docs/TESTING.md); exact-head run pending. Next WP-10 and WP-11. No release or migration; preserve local ROMs and SameBoy paths.
 
 Full semantic and functional coverage remains tracked in [issue #14](https://github.com/Zeekroket/Zelda-Maker/issues/14). This obligation stays open independently of the accepted WP-04 structural research baseline.
