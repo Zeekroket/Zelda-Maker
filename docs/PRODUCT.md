@@ -20,4 +20,4 @@ The maintainer approved public repository visibility for the independent editor.
 
 A user can select a recognizable asset without knowing ROM addresses or IDs; place, replace, drag, remove and copy it with consistent controls; save and undo; build and play a native ROM. Visual previews and gameplay are independently checked. The full catalog is reconciled against the ROM and engine behavior, not just a count of IDs. A complete new adventure ultimately requires world, interiors, dungeons, progression, dialogue, quests, items, music, saves and an ending.
 
-English active development documentation follows M8. UI language choices and application architecture remain to be decided; existing Dutch terminology is retained until reviewed.
+English active development documentation follows M8. UI language choices remain to be decided; C#/.NET 10 LTS/WPF was adopted under WP-03 on 2026-12-06 (see [architecture decision](ARCHITECTURE.md)); existing Dutch terminology is retained until reviewed.
