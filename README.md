@@ -4,7 +4,7 @@ Zelda Maker is a standalone Windows editor for creating original adventures with
 
 ## Project status
 
-**Roadmap 00 — Product & Technical Foundation.** The first WPF development foundation, unsigned CI, signed local installer/portable packaging and M8-Dev integration have been validated within their documented scope. See the [foundation acceptance record](docs/FOUNDATION-ACCEPTANCE.md) for closure conditions and outstanding obligations. The shell is not a functional ROM editor; no downloadable release is available. Legacy v0.4.3.1 was a proof of concept, not the current product.
+**Roadmap 01 — Functional Game Boy Color Editor.** The maintainer approved the first functional increment on 2026-12-06; see the [roadmap](ROADMAP.md) for scope and progress. Roadmap 00 is closed (12/12 accepted): the WPF development foundation, unsigned CI, signed local installer/portable packaging and M8-Dev integration have been validated within their documented scope. See the [foundation acceptance record](docs/FOUNDATION-ACCEPTANCE.md) for evidence boundaries. The current shell is not yet a functional ROM editor; no downloadable release is available. Legacy v0.4.3.1 was a proof of concept, not the current product.
 
 ## Planned capabilities
 
