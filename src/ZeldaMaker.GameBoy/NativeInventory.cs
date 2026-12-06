@@ -114,13 +114,14 @@ public sealed class NativeDomainReader(BankedRomReader reader)
 
     public IReadOnlyList<NativeRoomRecord> ReadAlternates()
     {
-        // Operand locations, not copied instruction sequences or game data.
+        // US v1.2 operand locations, locally reconciled against all seven alternate candidates.
+        // Numeric metadata only; the original instruction guard remains required.
         (int Slot, int Operand, int Bank)[] locations =
         [
-            (0x06, 0x31FD, 0x09), (0x0E, 0x31CD, 0x09),
-            (0x1B, 0x320D, 0x09), (0x2B, 0x321D, 0x09),
-            (0x79, 0x31ED, 0x09), (0x8C, 0x31DD, 0x1A),
-            (0x1F5, 0x31A1, 0x0A)
+            (0x06, 0x31F4, 0x09), (0x0E, 0x31C4, 0x09),
+            (0x1B, 0x3204, 0x09), (0x2B, 0x3214, 0x09),
+            (0x79, 0x31E4, 0x09), (0x8C, 0x31D4, 0x1A),
+            (0x1F5, 0x3198, 0x0A)
         ];
         var result = new List<NativeRoomRecord>();
         foreach (var (slot, operand, bank) in locations)
