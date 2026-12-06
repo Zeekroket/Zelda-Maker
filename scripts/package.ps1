@@ -71,9 +71,8 @@ try {
         if ($compiler.PSIsContainer -or $compiler.Name -ine 'ISCC.exe') { throw 'Select the actual Inno Setup ISCC.exe.' }
         $signature = Get-AuthenticodeSignature -FilePath $compiler.FullName
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(Jordan Russell|Pyrsys B\.V\.)') { throw 'Compiler publisher or Authenticode verification failed.' }
-        if ($compiler.VersionInfo.FileMajorPart -ne 6 -or $compiler.VersionInfo.FileMinorPart -lt 3) { throw 'This recipe is qualified only for the Inno Setup 6.3+ candidate family.' }
-        $report.compiler = [ordered]@{ version = $compiler.VersionInfo.FileVersion; sha256 = (Get-FileHash -LiteralPath $compiler.FullName -Algorithm SHA256).Hash; publisher = $signature.SignerCertificate.Subject; signature = [string]$signature.Status }
-        Write-Host "Compiler: $($report.compiler.version); publisher: $($report.compiler.publisher); SHA256: $($report.compiler.sha256)"
+        $report.compiler = [ordered]@{ fileVersion = $compiler.VersionInfo.FileVersion; productVersion = $compiler.VersionInfo.ProductVersion; engineVersion = $null; sha256 = (Get-FileHash -LiteralPath $compiler.FullName -Algorithm SHA256).Hash; publisher = $signature.SignerCertificate.Subject; signature = [string]$signature.Status }
+        Write-Host "Compiler file version: $($report.compiler.fileVersion); product version: $($report.compiler.productVersion); publisher: $($report.compiler.publisher); SHA256: $($report.compiler.sha256)"
     }
     if ($TestInstall) {
         foreach ($reg in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1')) {
@@ -143,8 +142,27 @@ try {
         @('Zelda Maker 0.1.0-dev - local development validation only',"Source commit: $commit",'Requires official .NET 10 Desktop Runtime (x64), installed separately.','No ROMs, emulator, runtime or public distribution permission included.','Installed data belongs to LocalApplicationData; no project persistence yet.') | Set-Content -LiteralPath (Join-Path $installed 'PACKAGE-README.txt') -Encoding UTF8
         Test-Payload 'installer-staged' $installed 'installed'
         $recipe = Join-Path $root 'installer\ZeldaMaker.iss'
-        & $compiler.FullName "/DPayloadDir=$installed" "/DPackageDir=$run" $recipe
-        if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+        $compileLog = Join-Path $run 'installer-compile.log'
+        $previous = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $compiler.FullName "/DPayloadDir=$installed" "/DPackageDir=$run" $recipe 2>&1 |
+                Out-File -LiteralPath $compileLog -Encoding UTF8
+            $code = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $previous }
+        $report.compiler.exitCode = $code
+        $logText = Get-Content -LiteralPath $compileLog -Raw
+        $engine = [regex]::Match($logText, '(?im)^Compiler engine version:\s+Inno Setup\s+(\d+\.\d+\.\d+(?:\.\d+)?)\b')
+        if (-not $engine.Success) { throw "Cannot verify compiler engine version. See $compileLog" }
+        $report.compiler.engineVersion = $engine.Groups[1].Value
+        $engineVersion = [version]$report.compiler.engineVersion
+        Write-Host "Compiler engine: $engineVersion"
+        if ($engineVersion.Major -ne 6 -or $engineVersion.Minor -lt 3) { throw 'Expected Inno Setup engine 6.3 or later in the 6.x family.' }
+        if ($code -ne 0) {
+            # Print compiler errors, not the complete potentially identifying compiler log.
+            $logText -split '\r?\n' | Where-Object { $_ -match '^\s*(Error|Fatal|Compile aborted)' } | ForEach-Object { Write-Host $_ }
+            throw "Inno Setup compilation failed (exit $code). See $compileLog"
+        }
         $setup = Join-Path $run 'ZeldaMaker-0.1.0-dev-win-x64-setup.exe'
         Assert-Package 'installer-created' (Test-Path -LiteralPath $setup -PathType Leaf)
         if ($Sign) {
