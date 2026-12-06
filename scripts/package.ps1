@@ -73,6 +73,7 @@ try {
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(Jordan Russell|Pyrsys B\.V\.)') { throw 'Compiler publisher or Authenticode verification failed.' }
         if ($compiler.VersionInfo.FileMajorPart -ne 6 -or $compiler.VersionInfo.FileMinorPart -lt 3) { throw 'This recipe is qualified only for the Inno Setup 6.3+ candidate family.' }
         $report.compiler = [ordered]@{ version = $compiler.VersionInfo.FileVersion; sha256 = (Get-FileHash -LiteralPath $compiler.FullName -Algorithm SHA256).Hash; publisher = $signature.SignerCertificate.Subject; signature = [string]$signature.Status }
+        Write-Host "Compiler: $($report.compiler.version); publisher: $($report.compiler.publisher); SHA256: $($report.compiler.sha256)"
     }
     if ($TestInstall) {
         foreach ($reg in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Zeekroket.ZeldaMaker_is1')) {
@@ -161,7 +162,16 @@ try {
             $target = Join-Path $run 'installed-test'
             $common = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/SP-')
             Invoke-Setup 'reject-portable-target' $setup ($common + @("/DIR=""$extracted""","/LOG=""$(Join-Path $run 'reject-portable.log')""")) $true
+            Assert-Package 'portable-rejection-reason' ((Get-Content -LiteralPath (Join-Path $run 'reject-portable.log') -Raw).Contains('this contains a portable copy.'))
             Test-Payload 'portable-after-rejection' $extracted 'portable'
+            $unowned = Join-Path $run 'unowned-target'
+            New-Item -ItemType Directory -Path $unowned | Out-Null
+            $unownedFile = Join-Path $unowned 'unrelated.txt'
+            Set-Content -LiteralPath $unownedFile -Value 'Synthetic unrelated directory' -Encoding ASCII
+            $unownedHash = (Get-FileHash -LiteralPath $unownedFile -Algorithm SHA256).Hash
+            Invoke-Setup 'reject-unowned-target' $setup ($common + @("/DIR=""$unowned""","/LOG=""$(Join-Path $run 'reject-unowned.log')""")) $true
+            Assert-Package 'unowned-rejection-reason' ((Get-Content -LiteralPath (Join-Path $run 'reject-unowned.log') -Raw).Contains('Choose an empty folder or an existing Zelda Maker installation.'))
+            Assert-Package 'unowned-preserved' ((Get-FileHash -LiteralPath $unownedFile -Algorithm SHA256).Hash -eq $unownedHash -and @(Get-ChildItem -LiteralPath $unowned -Force).Count -eq 1)
             Invoke-Setup 'install' $setup ($common + @("/DIR=""$target""","/LOG=""$(Join-Path $run 'install.log')"""))
             Test-Payload 'installed' $target 'installed'
             $sentinel = Join-Path $target 'unrelated-fixture.txt'
@@ -182,6 +192,9 @@ try {
     }
     $after = @(& git status --porcelain --untracked-files=all)
     Assert-Package 'source-still-clean' ($LASTEXITCODE -eq 0 -and $after.Count -eq 0)
+    foreach ($package in $report.packages) {
+        Write-Host "Package: $($package.name); bytes: $($package.bytes); SHA256: $($package.sha256)"
+    }
     $report.status = 'PASS'
 } catch {
     $report.error = $_.Exception.Message
