@@ -89,7 +89,7 @@ try {
         $coreCode = $LASTEXITCODE
     } finally { $ErrorActionPreference = $previous; Pop-Location }
     Assert-Test 'core-regression-exit' ($coreCode -eq 0)
-    $expectedCore = @('assembly-boundaries','profile-and-room-identity','invalid-identities','snapshot-ownership','empty-history','place','move','replace','remove','undo-redo','navigation-preserves-state','noop-preserves-redo','stale-atomic-rejection','invalid-atomic-rejection','multi-record-command','atomic-undo-redo','original-snapshot-preserved')
+    $expectedCore = @('assembly-boundaries','profile-and-room-identity','invalid-identities','snapshot-ownership','empty-history','place','move','replace','remove','undo-redo','navigation-preserves-state','noop-preserves-redo','stale-atomic-rejection','invalid-atomic-rejection','multi-record-command','atomic-undo-redo','original-snapshot-preserved','native-bank-ownership','native-bank-bounds','native-pointer','native-pointer-rejection','native-room-command-framing','native-room-repeatable','native-room-malformed','native-warp-truncation','native-entity-framing','native-entity-malformed','native-primary-slot-boundary','native-identity-rejects-impostor','native-identity-rejects-revision','native-identity-rejects-header')
     $actualCore = @(Get-Content -LiteralPath $coreLog | Where-Object { $_ -cmatch '^PASS ' })
     foreach ($name in $expectedCore) {
         Assert-Test "core:$name" (@($actualCore | Where-Object { $_ -ceq "PASS $name" }).Count -eq 1)

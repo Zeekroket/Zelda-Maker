@@ -14,6 +14,9 @@ static bool Reject(Action action)
     catch (ArgumentException) { return true; }
 }
 
+if (args.Length != 0)
+    return args.Length == 2 && args[0] == "--local-rom" ? NativeReaderTests.LocalProbe(args[1]) : 2;
+
 var room = LinkAwakeningDxProfile.DefaultEditorRoom;
 var other = new RoomId("overworld", 0xA3, "primary");
 var alternative = new RoomId("overworld", 0xA2, "alternate");
@@ -80,6 +83,7 @@ var edited = session.State;
 Check("atomic-undo-redo", session.Undo() && ReferenceEquals(snapshot, session.State) &&
     session.Redo() && ReferenceEquals(edited, session.State) && session.CurrentRoom == alternative);
 Check("original-snapshot-preserved", initial.Placements.Count == 1 && initial.Placements[b] == q);
+NativeReaderTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)
