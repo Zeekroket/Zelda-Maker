@@ -1,6 +1,6 @@
 # Roadmap 01 — Functional Game Boy Color Editor
 
-Status: scope approved by maintainer on 2026-12-06; 0/12 work packages accepted. Effective as repository baseline after explicit approval and merge of the planning PR for [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30). Development version remains 0.1.0-dev; no release or tag authorized.
+Status: active; 1/12 work packages accepted. Scope approved on 2026-12-06; planning [#30](https://github.com/Zeekroket/Zelda-Maker/issues/30) merged through PR #31. Development version remains 0.1.0-dev; no release or tag authorized.
 
 ## Goal and scope
 
@@ -16,7 +16,7 @@ P0 = required functional implementation; P1 = mandatory qualification and accept
 
 | ID | Work package | Priority | Dependencies (R01-WP) | State |
 | --- | --- | --- | --- | --- |
-| R01-WP-01 | Editor Core & Solution Structure | P0 | Roadmap 00 | Planned |
+| R01-WP-01 | Editor Core & Solution Structure | P0 | Roadmap 00 | Accepted ([#32](https://github.com/Zeekroket/Zelda-Maker/issues/32)) |
 | R01-WP-02 | ROM Identity & Native Reader | P0 | 01 | Planned |
 | R01-WP-03 | Room, Map & Native Data Model | P0 | 02 | Planned |
 | R01-WP-04 | Authentic Game Boy Color Rendering | P0 | 03 | Planned |
@@ -38,6 +38,8 @@ Acceptance:
 - Tested atomic reversible command foundation.
 - Existing build, signing, packaging and M8-Dev contracts retained; no unnecessary dependencies.
 - Existing and relevant new regression tests pass.
+
+2026-12-06 — R01-WP-01 accepted by maintainer. [#32](https://github.com/Zeekroket/Zelda-Maker/issues/32) closed; [PR #33](https://github.com/Zeekroket/Zelda-Maker/pull/33) squash merged at `58bed317bd8a7556dbf8745bf543baa5bfcdcc18`, identical tree to reviewed head `1c0b6373337941a1eacc6f31ccba6edb17998cad`. Local M8-Dev v0.2.3 PASS_LOCAL on the exact clean commit: 42/42 named assertions, including 17 Core assertions, three rejection exits and six build steps separately; source integrity PASS, SDK 10.0.404, zero resolved NuGet packages, nine manifest artifacts. [Exact-head CI](https://github.com/Zeekroket/Zelda-Maker/actions/runs/47707493797) SUCCESS, including unsigned installed/portable packaging. Local cleanup BLOCKED after three attempts; tracked separately in [M8 #22](https://github.com/Zeekroket/M8/issues/22), cause unverified. Local structured report reviewed; raw binaries/logs not independently inspected. Scope limited to independent Core/GameBoy boundaries, immutable logical snapshots, atomic commands/history and synthetic regression. No ROM reading, native editing, functional UI, gameplay, signing or release acceptance. #14 and #28 remain open. Next: R01-WP-02 — ROM Identity & Native Reader.
 
 ### R01-WP-02 — ROM Identity & Native Reader
 
