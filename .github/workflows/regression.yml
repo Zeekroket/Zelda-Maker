@@ -26,6 +26,21 @@ jobs:
       - name: Run unsigned regression
         shell: powershell
         run: ./scripts/test.ps1 -EvidenceRoot (Join-Path $env:RUNNER_TEMP 'ZeldaMaker-regression')
-      - name: Verify unsigned portable package
+      - name: Verify unsigned installed and portable packages
         shell: powershell
-        run: ./scripts/package.ps1 -EvidenceRoot (Join-Path $env:RUNNER_TEMP 'ZeldaMaker-packaging')
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolRoot = Join-Path $env:RUNNER_TEMP 'ZeldaMaker-InnoSetup-6.7.4'
+          New-Item -ItemType Directory -Path $toolRoot | Out-Null
+          $download = Join-Path $toolRoot 'innosetup-6.7.4.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $download
+          $digest = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash
+          if ($digest -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Official compiler installer digest mismatch.' }
+          $sig = Get-AuthenticodeSignature -FilePath $download
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Pyrsys B\.V\.') { throw 'Official compiler installer publisher verification failed.' }
+          Write-Host "Compiler installer SHA256: $digest; signer: $($sig.SignerCertificate.Subject)"
+          $compilerDir = Join-Path $toolRoot 'compiler'
+          $p = Start-Process -FilePath $download -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/SP-',"/DIR=""$compilerDir""") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Compiler installation failed: $($p.ExitCode)" }
+          $p.Dispose()
+          ./scripts/build-installer.ps1 -CompilerPath (Join-Path $compilerDir 'ISCC.exe') -TestInstall -EvidenceRoot (Join-Path $env:RUNNER_TEMP 'ZeldaMaker-packaging')
