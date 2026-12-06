@@ -15,7 +15,12 @@ static bool Reject(Action action)
 }
 
 if (args.Length != 0)
-    return args.Length == 2 && args[0] == "--local-rom" ? NativeReaderTests.LocalProbe(args[1]) : 2;
+    return args.Length != 2 ? 2 : args[0] switch
+    {
+        "--local-rom" => NativeReaderTests.LocalProbe(args[1]),
+        "--local-inventory" => NativeModelTests.LocalProbe(args[1]),
+        _ => 2
+    };
 
 var room = LinkAwakeningDxProfile.DefaultEditorRoom;
 var other = new RoomId("overworld", 0xA3, "primary");
@@ -84,6 +89,7 @@ Check("atomic-undo-redo", session.Undo() && ReferenceEquals(snapshot, session.St
     session.Redo() && ReferenceEquals(edited, session.State) && session.CurrentRoom == alternative);
 Check("original-snapshot-preserved", initial.Placements.Count == 1 && initial.Placements[b] == q);
 NativeReaderTests.Run(Check);
+NativeModelTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)
