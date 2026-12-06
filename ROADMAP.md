@@ -1,6 +1,6 @@
 # Roadmap 00 — Product & Technical Foundation
 
-Status: WP-01 through WP-11 accepted on 2026-12-06 within their documented scope (11/12). Roadmap 00 closes at 12/12 only on confirmed local tools merge, successful exact-head CI and explicit approval and squash merge of the [WP-12 foundation acceptance record](docs/FOUNDATION-ACCEPTANCE.md). Product and release acceptance remain separate.
+Status: closed (12/12 accepted) effective only on the approved squash merge of the [WP-12 foundation acceptance record](docs/FOUNDATION-ACCEPTANCE.md). Before that merge, 11/12 are accepted; local tools merge confirmation, exact-head CI and explicit maintainer approval are mandatory. Product and release acceptance remain separate.
 
 | ID | Work package | State | Exit criterion |
 | --- | --- | --- | --- |
