@@ -10,6 +10,8 @@
 
 2026-12-06 — Maintainer explicitly accepted WP-01 and WP-06 within their documented scope. Roadmap 00 progress: 2/12 accepted. License, architecture, CI, M8-Dev integration, signing and distribution remain separate. No application or release accepted.
 
-Current: WP-02 [#5](https://github.com/Zeekroket/Zelda-Maker/issues/5), review legacy evidence and reuse decisions. The repository assessment is available; original archives and private test reports have not been independently inspected in this review. Reuse existing evidence rather than repeating unchanged tests.
+2026-12-06 — [PR #8](https://github.com/Zeekroket/Zelda-Maker/pull/8) squash merged at `47ea8910b1ac7c811f7971bbbd26bd33f337e739`. Maintainer accepted WP-02 with the inspected v0.4.3.1 snapshot as bounded reference. The original archive chain and historical test reports remain unverified; the included older regression test failed and eight targeted independent checks passed. Do not equate this evidence with full legacy or new-product qualification. Roadmap 00 progress: 3/12 accepted.
 
-Next: complete WP-02 review and perform the WP-03 Windows rendering/ROM spike; record architecture approval before implementation. See ROADMAP.md. Do not claim existing legacy user data migrated or verified. Keep local ROM and SameBoy paths untouched.
+Current: WP-03 [#9](https://github.com/Zeekroket/Zelda-Maker/issues/9), validate the proposed C#/.NET 10 + WPF stack. Start with read-only environment inventory, followed by isolated synthetic rendering and command tests, local ROM behavior comparison and explicitly authorized signing verification. No architecture adoption yet.
+
+Next: perform the WP-03 Windows rendering/ROM spike; record architecture approval before implementation. See ROADMAP.md. Do not claim existing legacy user data migrated or verified. Keep local ROM and SameBoy paths untouched.
