@@ -68,7 +68,7 @@ public sealed record NativeWarp(NativeRecordKey Key, int SourceSlot, NativeComma
 public sealed record BackgroundContext(byte Tileset, byte Animation, byte Palette, byte AttributeBank,
     ushort AttributeAddress);
 public sealed record NativeOverworld(int Slot, NativeSpan OverlayStorage, IReadOnlyList<byte> Overlay,
-    BackgroundContext Context);
+    BackgroundContext Context, BackgroundContext? SpecialRoomContextCandidate);
 public sealed record NativeGap(string Domain, string Reason, string NextVerification);
 
 public static class NativeModelRules

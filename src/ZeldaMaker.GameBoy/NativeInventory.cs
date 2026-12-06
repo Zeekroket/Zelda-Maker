@@ -194,8 +194,9 @@ public sealed class NativeDomainReader(BankedRomReader reader)
     public NativeSpriteBinding ReadSprites(int slot)
     {
         _ = NativeModelRules.GroupOf(slot);
-        int index = slot < 256 ? 0x30D3 + slot : 0x31D3 + slot - 256;
-        int baseOffset = slot < 256 ? 0x33F3 : 0x363B;
+        // Exact US v1.2 native loader operands, locally verified.
+        int index = 0x30DB + slot;
+        int baseOffset = slot < 256 ? 0x33FB : 0x3643;
         int offset = baseOffset + reader.ReadByte(0x20, index) * 4;
         byte[] bytes = reader.CopyBytes(0x20, offset, 4);
         return new(new(0x20, index), new(0x20, offset, offset + 4),
@@ -207,10 +208,16 @@ public sealed class NativeDomainReader(BankedRomReader reader)
         if (slot < 0 || slot >= 256) throw new InvalidDataException("Invalid overworld slot.");
         int bank = slot < 0xCC ? 0x26 : 0x27;
         int offset = (slot < 0xCC ? slot : slot - 0xCC) * 80;
-        var context = new BackgroundContext(reader.ReadByte(0x3F, 0x3F00 + slot),
+        // Native 64-entry table groups adjacent 2x2 rooms. Keep the nominal
+        // structural context separate from the room-07 loader exception.
+        int tilesetIndex = ((slot & 0xE0) >> 2) | ((slot & 0x0E) >> 1);
+        var context = new BackgroundContext(reader.ReadByte(0x20, 0x2E7B + tilesetIndex),
             animation, reader.ReadByte(0x21, 0x2EF + slot),
             reader.ReadByte(0x1A, 0x2476 + slot), reader.ReadUInt16(0x1A, 0x1E76 + slot * 2));
+        BackgroundContext? special = slot == 0x07
+            ? context with { Tileset = reader.ReadByte(0x20, 0x2E7B + 4) }
+            : null;
         return new(slot, new(bank, offset, offset + 80),
-            Array.AsReadOnly(reader.CopyBytes(bank, offset, 80)), context);
+            Array.AsReadOnly(reader.CopyBytes(bank, offset, 80)), context, special);
     }
 }

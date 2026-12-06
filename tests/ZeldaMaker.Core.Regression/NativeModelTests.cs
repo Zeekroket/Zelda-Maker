@@ -108,13 +108,17 @@ internal static class NativeModelTests
         Put(fixture, 0x02, 0x100, 1, 2, 0xFE);
         Word(fixture, 0x1C, 3, 0x7FFF);
         Put(fixture, 0x1C, 0x742, 0x02);
-        Put(fixture, 0x20, 0x30D3, 1);
-        Put(fixture, 0x20, 0x33F7, 1, 2, 3, 4);
-        Put(fixture, 0x20, 0x31D3 + 543, 2);
-        Put(fixture, 0x20, 0x3643, 5, 6, 7, 8);
+        Put(fixture, 0x20, 0x30DB, 1);
+        Put(fixture, 0x20, 0x33FF, 1, 2, 3, 4);
+        Put(fixture, 0x20, 0x30DB + 799, 2);
+        Put(fixture, 0x20, 0x364B, 5, 6, 7, 8);
+        Put(fixture, 0x20, 0x30DB + 255, 1);
+        Put(fixture, 0x20, 0x30DB + 256, 2);
         Put(fixture, 0x26, 0xCB * 80, 0x55);
         Put(fixture, 0x27, 0, 0x66);
-        Put(fixture, 0x3F, 0x3FCC, 0x11);
+        Put(fixture, 0x3F, 0x3FCC, 0x99); // Obsolete extension must not be used.
+        Put(fixture, 0x20, 0x2E7B + 0x36, 0x11);
+        Put(fixture, 0x20, 0x2E7B + 3, 0x12, 0x13);
         Put(fixture, 0x21, 0x2EF + 0xCC, 0x22);
         Put(fixture, 0x1A, 0x2476 + 0xCC, 0x23);
         Word(fixture, 0x1A, 0x1E76 + 0xCC * 2, 0x4567);
@@ -158,11 +162,23 @@ internal static class NativeModelTests
             Reject(() => reader.ReadDialogue(1)) && Reject(() => reader.ReadDialogue(688)));
         check("model-sprite-configurations", reader.ReadSprites(0).Slots == new SpriteSlots(1,2,3,4) &&
             reader.ReadSprites(799).Slots == new SpriteSlots(5,6,7,8) &&
+            reader.ReadSprites(0).IndexLocation == new NativeAddress(0x20, 0x30DB) &&
+            reader.ReadSprites(255).Slots == new SpriteSlots(1,2,3,4) &&
+            reader.ReadSprites(256).Slots == new SpriteSlots(5,6,7,8) &&
+            reader.ReadSprites(799).Storage == new NativeSpan(0x20, 0x364B, 0x364F) &&
             Reject(() => reader.ReadSprites(800)));
         var ow = reader.ReadOverworld(0xCC, 7);
         check("model-overworld-overlay-context", reader.ReadOverworld(0xCB, 0).Overlay[0] == 0x55 &&
             ow.OverlayStorage.Bank == 0x27 && ow.Overlay.Count == 80 && ow.Overlay[0] == 0x66 &&
             ow.Context == new BackgroundContext(0x11, 7, 0x22, 0x23, 0x4567) &&
+            reader.ReadOverworld(0xCD, 7).Context.Tileset == 0x11 &&
+            reader.ReadOverworld(0xDC, 7).Context.Tileset == 0x11 &&
+            reader.ReadOverworld(0xDD, 7).Context.Tileset == 0x11 &&
+            ow.SpecialRoomContextCandidate is null &&
+            reader.ReadOverworld(6, 7).SpecialRoomContextCandidate is null &&
+            reader.ReadOverworld(7, 7).Context.Tileset == 0x12 &&
+            reader.ReadOverworld(7, 7).SpecialRoomContextCandidate ==
+                (reader.ReadOverworld(7, 7).Context with { Tileset = 0x13 }) &&
             Reject(() => reader.ReadOverworld(256, 0)));
         bool blocked;
         try { ((IList<byte>)ow.Overlay)[0] = 0; blocked = false; }
@@ -265,9 +281,15 @@ internal static class NativeModelTests
             int contexts = inv.Overworld.Select(x => x.Context).Distinct().Count();
             int pairs = inv.Overworld.SelectMany(x => x.Overlay.Select(b => (b,x.Context))).Distinct().Count();
             var overlay = inv.Overworld.SelectMany(x => x.Overlay).ToArray();
+            int specialContexts = inv.Overworld.Select(x => x.SpecialRoomContextCandidate ?? x.Context).Distinct().Count();
+            int specialPairs = inv.Overworld.SelectMany(x => x.Overlay.Select(b =>
+                (b, x.SpecialRoomContextCandidate ?? x.Context))).Distinct().Count();
             Require("overworld-context-coverage", inv.Overworld.Count == 256 && overlay.Length == 20480 &&
-                overlay.Distinct().Count() == 239 && contexts == 81 && pairs == 2598,
-                $"overworld rooms={inv.Overworld.Count}; overlay cells={overlay.Length}; IDs={overlay.Distinct().Count()}; contexts={contexts}; pairs={pairs}");
+                overlay.Distinct().Count() == 239 && contexts == 81 && pairs == 2598 &&
+                inv.Overworld.Count(x => x.SpecialRoomContextCandidate is not null) == 1 &&
+                inv.Overworld.Single(x => x.SpecialRoomContextCandidate is not null).Slot == 7 &&
+                specialContexts == 82 && specialPairs == 2611,
+                $"overworld rooms={inv.Overworld.Count}; overlay cells={overlay.Length}; IDs={overlay.Distinct().Count()}; contexts={contexts}; pairs={pairs}; room-07 candidate contexts={specialContexts}; pairs={specialPairs}");
             var ids = inv.Objects.Where(x => x.Key.Variant == "primary").GroupBy(x => x.Id.Group).OrderBy(x => x.Key)
                 .Select(g => g.Select(x => x.Id.Value).Distinct().Count()).ToArray();
             Require("object-namespace-coverage", ids.SequenceEqual(new[]{217,158,178,80}),
