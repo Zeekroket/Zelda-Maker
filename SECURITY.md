@@ -1,6 +1,6 @@
 # Local storage, security and recovery contract — WP-08
 
-Date: 2026-12-06. Design candidate; no production implementation or release acceptance. See [issue #18](https://github.com/Zeekroket/Zelda-Maker/issues/18), [product scope](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md) and [release policy](RELEASE.md). The central M8 storage and trust standards are direction/draft documents; the actionable product contract below does not assert ecosystem compliance.
+Date: 2026-12-06. WP-08 design accepted; no full persistence implementation or release acceptance. See [issue #18](https://github.com/Zeekroket/Zelda-Maker/issues/18), [product scope](docs/PRODUCT.md), [architecture](docs/ARCHITECTURE.md) and [release policy](RELEASE.md). The central M8 storage and trust standards are direction/draft documents; the actionable product contract below does not assert ecosystem compliance.
 
 ## Storage and ownership
 
@@ -44,7 +44,7 @@ Cancellation before commit must preserve previous output; after commit, report w
 
 ## Dependency inventory — stage boundary
 
-No product executable or resolved product package graph exists on main as of this design. WP-03 local evidence establishes SDK/runtime availability and a signed disposable spike, not production dependency qualification. See [architecture evidence](docs/ARCHITECTURE.md).
+At WP-08 design preparation no product executable or resolved product package graph existed. WP-07/09/10 subsequently qualified the local WPF shell, zero NuGet package libraries, and local signed development packaging; see [foundation acceptance](docs/FOUNDATION-ACCEPTANCE.md). The following inventory preserves the original design-stage evidence and outstanding release qualification. WP-03 local evidence establishes SDK/runtime availability and a signed disposable spike, not production dependency qualification. See [architecture evidence](docs/ARCHITECTURE.md).
 
 | Component | Role and current evidence | Outstanding evidence |
 | --- | --- | --- |
@@ -73,3 +73,5 @@ For each actual component record declared, resolved and deployed identity separa
 | Uninstall/upgrade/portable removal and backups | Explicit user control, data preservation, documented limitations | NOT RUN — WP-10 |
 
 WP-08 design acceptance does not pass QG-02/03/04/06/07/09. WP-07, WP-09, WP-10 and WP-11 must connect actual implementation, artifact evidence, failure tests and isolated runner records. Maintain a private vulnerability reporting route by requesting a private contact channel without posting sensitive data publicly. No release, migration or distribution decision is made here.
+
+Current product-wide qualification is tracked in [#28](https://github.com/Zeekroket/Zelda-Maker/issues/28). WP-10 verified storage-mode resolution and installer rejection/preservation within the shell scope; actual project persistence and failure/recovery tests remain outstanding.
