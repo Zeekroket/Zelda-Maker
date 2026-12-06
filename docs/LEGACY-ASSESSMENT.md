@@ -23,3 +23,13 @@ All six non-GUI suites `test_v022`, `test_v03`, `test_v04`, `test_v041`, `test_v
 ## Reuse decision
 
 Retain source archives and existing installed project untouched. Reuse behavioral contracts, known ROM facts and test scenarios; do not blindly port the Tkinter implementation, narrow allowlists or unverified sprite assumptions. Review provenance and licensing of external reference code/data before incorporating it. New implementation begins only after architecture review. No source deletion, migration or redistribution is approved by this assessment.
+
+## Installation snapshot review (2026-12-06)
+
+A maintainer-supplied local installation snapshot was inspected independently. Active editor source declares v0.4.3.1, and its original ROM matches the declared US v1.2 identity. The snapshot includes source backups, but not the eleven historical update/install archives or the seven historical test suites and reports. Equivalence with the earlier reconstruction is not established. The README still describes v0.1.
+
+The included older regression test fails against the active source because it expects an obsolete editable-record representation. The test was not changed. Separate targeted checks on the active source support the no-op, preview, deterministic build, project persistence, IPS round-trip, input rejection, reset and input preservation contracts. Existing archived build outputs also agree with their respective IPS patches. These limited checks do not replace the historical suites or establish gameplay correctness. Windows UI, emulator execution, physical hardware and full catalog remain unverified in this review. The original snapshot was preserved unchanged. Detailed hashes and test evidence remain private.
+
+### Proposed bounded baseline
+
+Use the inspected v0.4.3.1 installation snapshot as the behavioral reference for the reset, not as a verified reconstruction of the entire release chain or a release candidate. Keep the historical reconstruction and reported test results as separate historical evidence. The missing archive-chain proof and failed obsolete regression test remain explicit limitations. Accepting this alternative evidence boundary requires maintainer approval; do not silently mark the original WP-02 archive-chain criterion passed. Revalidate relevant behaviors using new product-owned tests during WP-03/WP-04/WP-09. External code and data provenance review remains mandatory before reuse.
