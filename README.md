@@ -26,7 +26,7 @@ This is an unofficial independent project, not affiliated with or endorsed by Ni
 
 ## Development
 
-Windows with the pinned .NET 10 SDK (see `global.json`), Git and PowerShell is required for the foundation build. From a clean checkout run `./scripts/build.ps1`. The framework-dependent candidate and local evidence are isolated in a unique build-evidence directory. The shell opens without accessing ROMs or projects. See [release policy](RELEASE.md) for explicit signing and evidence requirements. No SDK installation or release occurs automatically.
+Windows with the pinned .NET 10 SDK (see `global.json`), Git and PowerShell is required for the foundation build. From a clean checkout run `./scripts/build.ps1`. The framework-dependent candidate and local evidence are isolated in a unique build-evidence directory. The shell opens without accessing ROMs or projects. See [release policy](RELEASE.md) for explicit signing and evidence requirements. No SDK installation or release occurs automatically. Run `./scripts/test.ps1` for the unsigned product-owned regression checks; see [testing and CI](docs/TESTING.md).
 
 See the [product scope](docs/PRODUCT.md), [roadmap](ROADMAP.md), [legacy assessment](docs/LEGACY-ASSESSMENT.md), [architecture decision](docs/ARCHITECTURE.md), [contribution workflow](CONTRIBUTING.md), [signing and release policy](RELEASE.md), [changelog](CHANGELOG.md) and [handover](HANDOVER.md).
 
