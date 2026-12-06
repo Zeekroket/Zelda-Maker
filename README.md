@@ -4,7 +4,7 @@ Zelda Maker is a standalone Windows editor for creating original adventures with
 
 ## Project status
 
-**Roadmap 00 — Product & Technical Foundation.** The new application is in planning and technical validation; no downloadable release is available yet. Legacy v0.4.3.1 was a proof of concept, not the current product.
+**Roadmap 00 — Product & Technical Foundation.** The new application is in foundation development and technical validation; no downloadable release is available yet. The initial WPF shell is a development candidate, not a functional ROM editor. Legacy v0.4.3.1 was a proof of concept, not the current product.
 
 ## Planned capabilities
 
@@ -26,6 +26,8 @@ This is an unofficial independent project, not affiliated with or endorsed by Ni
 
 ## Development
 
-See the [product scope](docs/PRODUCT.md), [roadmap](ROADMAP.md), [legacy assessment](docs/LEGACY-ASSESSMENT.md), [architecture proposal](docs/ARCHITECTURE.md), [contribution workflow](CONTRIBUTING.md), [signing and release policy](RELEASE.md), [changelog](CHANGELOG.md) and [handover](HANDOVER.md).
+Windows with the pinned .NET 10 SDK (see `global.json`), Git and PowerShell is required for the foundation build. From a clean checkout run `./scripts/build.ps1`. The framework-dependent candidate and local evidence are isolated in a unique build-evidence directory. The shell opens without accessing ROMs or projects. See [release policy](RELEASE.md) for explicit signing and evidence requirements. No SDK installation or release occurs automatically.
+
+See the [product scope](docs/PRODUCT.md), [roadmap](ROADMAP.md), [legacy assessment](docs/LEGACY-ASSESSMENT.md), [architecture decision](docs/ARCHITECTURE.md), [contribution workflow](CONTRIBUTING.md), [signing and release policy](RELEASE.md), [changelog](CHANGELOG.md) and [handover](HANDOVER.md).
 
 The project applies M8 development principles through the public, self-contained [contribution workflow](CONTRIBUTING.md). No commercial portfolio membership or release approval is implied.
