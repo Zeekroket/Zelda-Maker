@@ -72,6 +72,29 @@ try {
         if (-not $p.WaitForExit(30000)) { $p.Kill(); throw 'Invalid argument test timed out.' }
         Assert-Test 'invalid-argument-exit-2' ($p.ExitCode -eq 2)
     } finally { $p.Dispose() }
+    # Compile and exercise the independent libraries from the same owned exact source.
+    $source = Join-Path $buildRun 'source'
+    $coreProject = Join-Path $source 'tests\ZeldaMaker.Core.Regression\ZeldaMaker.Core.Regression.csproj'
+    $coreLog = Join-Path $run 'core-regression.log'
+    $previous = $ErrorActionPreference
+    Push-Location $source
+    try {
+        $ErrorActionPreference = 'Continue'
+        & dotnet restore $coreProject --configfile (Join-Path $source 'NuGet.Config') 2>&1 |
+            Out-File -LiteralPath $coreLog -Encoding utf8
+        $restoreCode = $LASTEXITCODE
+        Assert-Test 'core-regression-restore' ($restoreCode -eq 0)
+        & dotnet run --project $coreProject -c Release --no-restore 2>&1 |
+            Out-File -LiteralPath $coreLog -Encoding utf8 -Append
+        $coreCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $previous; Pop-Location }
+    Assert-Test 'core-regression-exit' ($coreCode -eq 0)
+    $expectedCore = @('assembly-boundaries','profile-and-room-identity','invalid-identities','snapshot-ownership','empty-history','place','move','replace','remove','undo-redo','navigation-preserves-state','noop-preserves-redo','stale-atomic-rejection','invalid-atomic-rejection','multi-record-command','atomic-undo-redo','original-snapshot-preserved')
+    $actualCore = @(Get-Content -LiteralPath $coreLog | Where-Object { $_ -cmatch '^PASS ' })
+    foreach ($name in $expectedCore) {
+        Assert-Test "core:$name" (@($actualCore | Where-Object { $_ -ceq "PASS $name" }).Count -eq 1)
+    }
+    Assert-Test 'core-regression-count' ($actualCore.Count -eq $expectedCore.Count)
     $rejectedRoot = Join-Path $run 'rejected'
     Invoke-RejectedBuild 'sign-without-thumbprint' $build @('-Sign','-EvidenceRoot',$rejectedRoot) 'Signing requires an explicit 40-character certificate thumbprint.'
     Invoke-RejectedBuild 'thumbprint-without-sign' $build @('-CertificateThumbprint',('0' * 40),'-EvidenceRoot',$rejectedRoot) 'Specify -Sign to use a certificate.'

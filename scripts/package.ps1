@@ -16,7 +16,7 @@ $report = [ordered]@{
     status = 'FAILED'; commit = $null; signed = [bool]$Sign
     checks = @(); packages = @(); installerTest = 'NOT_RUN'; error = $null
 }
-$payloadNames = @('ZeldaMaker.exe','ZeldaMaker.dll','ZeldaMaker.deps.json','ZeldaMaker.runtimeconfig.json')
+$payloadNames = @('ZeldaMaker.exe','ZeldaMaker.dll','ZeldaMaker.Core.dll','ZeldaMaker.GameBoy.dll','ZeldaMaker.deps.json','ZeldaMaker.runtimeconfig.json')
 function Assert-Package {
     param([string]$Name,[bool]$Condition)
     $state = if ($Condition) { 'PASS' } else { 'FAIL' }
