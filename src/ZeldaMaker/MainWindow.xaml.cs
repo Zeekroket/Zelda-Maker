@@ -43,6 +43,8 @@ public partial class MainWindow : Window
             Display(candidate);
             RoomInput.Text = "A2";
             PageInput.SelectedIndex = 0;
+            AlternateInput.IsChecked = false;
+            AlternateInput.IsEnabled = true;
             PageInput.IsEnabled = ShowRoomButton.IsEnabled = true;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
@@ -62,7 +64,10 @@ public partial class MainWindow : Window
         }
         try
         {
-            Display(renderer.RenderNativeRoom(slot, PageInput.SelectedIndex * 0x40));
+            bool alternate=AlternateInput.IsChecked==true;
+            var next=alternate ? renderer.RenderAlternateRoom(slot,PageInput.SelectedIndex*0x40)
+                : renderer.RenderNativeRoom(slot,PageInput.SelectedIndex*0x40);
+            Display(next,alternate);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or InvalidOperationException)
         {
@@ -70,7 +75,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Display(LadxRoomGraphicsCandidate candidate)
+    private void Display(LadxRoomGraphicsCandidate candidate, bool alternate=false)
     {
         var next = candidate.CompleteFrame();
         if (next is null)
@@ -82,10 +87,11 @@ public partial class MainWindow : Window
         frame = next;
         RoomStatus.Text = $"Room {candidate.Slot:X2} • tileset {candidate.Context.Tileset:X2} • animation {candidate.Context.Animation:X2} / page {candidate.FramePageOffset:X2}" +
             (candidate.UsesSpecialContext ? " • native room-07 context" : "") +
+            (alternate ? " • alternate" : " • primary") +
             " • 320/320 resolved subtiles • raw CGB colors";
         ErrorStatus.Text = "";
         CellStatus.Text = "Cell: —";
-        currentContext = new AssetRoomContext(candidate.Slot,false);
+        currentContext = new AssetRoomContext(candidate.Slot,alternate);
         currentPage = candidate.FramePageOffset;
         RefreshCatalog();
     }

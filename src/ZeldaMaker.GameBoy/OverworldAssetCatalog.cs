@@ -9,7 +9,7 @@ public sealed record AssetRoomContext(int Slot, bool Alternate);
 public sealed record OverworldAssetDefinition(AssetId Id, string Name,
     OverworldAssetKind Kind, OverworldAssetCategory Category, byte NativeId,
     IReadOnlyList<AssetRoomContext> ObservedContexts, NativeOverworldMacro? Macro,
-    string PlacementLimitation)
+    string PlacementLimitation, IReadOnlyList<AssetRoomContext>? MatchingOverlayContexts = null)
 {
     public bool ObservedIn(AssetRoomContext room) => ObservedContexts.Contains(room);
 }
@@ -49,18 +49,31 @@ public sealed class OverworldAssetCatalog
                 Contexts(group.Select(x=>x.Room)),null,
                 "Graphic cell only; native placement and collision rules require reconciliation."));
         }
+        var overlaysByRoom = rooms.ToDictionary(x=>new AssetRoomContext(x.Slot,false),x=>x.Overlay);
+        foreach (var alternate in alternates)
+            overlaysByRoom.Add(new(alternate.Room.Slot,true),alternate.Room.Overlay);
         foreach (var group in objects.Where(x=>x.Id.Group==NativeRoomGroup.Overworld)
             .GroupBy(x=>x.Id.Value).OrderBy(g=>g.Key))
         {
             var macro = macros.SingleOrDefault(x=>x.Id==group.Key);
-            var (name,category) = macro is null ? ($"Unclassified object {group.Key:X2}",
-                OverworldAssetCategory.Unclassified) : MacroLabel(group.Key);
+            var matches = macro is null ? Contexts(group.Where(binding =>
+            {
+                var room = new AssetRoomContext(binding.Key.Slot,binding.Key.Variant!="primary");
+                return overlaysByRoom.TryGetValue(room,out var overlay) &&
+                    MatchesAuthoredOverlay(binding.Command,group.Key,overlay);
+            }).Select(binding=>new AssetRoomContext(binding.Key.Slot,binding.Key.Variant!="primary"))) :
+                Array.Empty<AssetRoomContext>();
+            var (tileName,tileCategory)=TileLabel(group.Key);
+            var (name,category) = macro is not null ? MacroLabel(group.Key) :
+                matches.Count!=0 && tileCategory!=OverworldAssetCategory.Unclassified
+                    ? (tileName,tileCategory)
+                    : ($"Unclassified object {group.Key:X2}",OverworldAssetCategory.Unclassified);
             var kind = macro is null ? OverworldAssetKind.NativeObject : OverworldAssetKind.Macro;
             entries.Add(new(new AssetId($"ladx-us-v1.2/overworld/{(macro is null ? "object" : "macro")}/{group.Key:X2}"),
                 name,kind,category,group.Key,Contexts(group.Select(x=>new AssetRoomContext(
                     x.Key.Slot,x.Key.Variant!="primary"))),macro,
                 macro is null ? "Native command appearance and placement binding not yet reconciled." :
-                    "Native graphic footprint; collision, boundaries, dependencies and placement not yet verified."));
+                    "Native graphic footprint; collision, boundaries, dependencies and placement not yet verified.",matches));
         }
         // Keep a definition even if it is not observed in the supplied room streams.
         foreach (var macro in macros.Where(m=>!entries.Any(e=>e.Kind==OverworldAssetKind.Macro&&e.NativeId==m.Id)))
@@ -72,6 +85,24 @@ public sealed class OverworldAssetCatalog
         }
         return entries.OrderBy(x=>x.Category).ThenBy(x=>x.Name,StringComparer.Ordinal)
             .ThenBy(x=>x.Id.Value,StringComparer.Ordinal).ToList().AsReadOnly();
+    }
+
+    // Compare authored native command coordinates with the independent
+    // authored overlay. A match is a graphic observation, not proof of
+    // runtime ownership, placement validity, or equivalence in another room.
+    public static bool MatchesAuthoredOverlay(NativeCommand command,byte id,IReadOnlyList<byte> overlay)
+    {
+        if(overlay.Count!=80 || command.Kind==NativeCommandKind.Warp) return false;
+        int position=command.Kind==NativeCommandKind.Object?command.Opcode:command.Operand1;
+        int count=command.Kind==NativeCommandKind.Object?1:command.Opcode&15;
+        if(count==0) return false;
+        for(int i=0;i<count;i++)
+        {
+            int x=(position&15)+(command.Kind==NativeCommandKind.HorizontalRun?i:0);
+            int y=(position>>4)+(command.Kind==NativeCommandKind.VerticalRun?i:0);
+            if(x>=10||y>=8||overlay[y*10+x]!=id) return false;
+        }
+        return true;
     }
 
     private static IReadOnlyList<AssetRoomContext> Contexts(IEnumerable<AssetRoomContext> values) =>
@@ -96,13 +127,16 @@ public sealed class OverworldAssetCatalog
             throw new ArgumentException("Asset does not belong to this catalog.",nameof(asset));
         if (!asset.ObservedIn(room))
             return new(null,"Not observed in this room variant; contextual availability is unverified.");
-        if (asset.Kind==OverworldAssetKind.NativeObject)
-            return new(null,"Native command graphic binding is unresolved; equal numeric IDs are not proof.");
-        if (asset.Kind==OverworldAssetKind.OverlayTile)
+        if (asset.Kind==OverworldAssetKind.NativeObject &&
+            asset.MatchingOverlayContexts?.Contains(room)!=true)
+            return new(null,"No matching authored native command and overlay positions in this context.");
+        if (asset.Kind is OverworldAssetKind.OverlayTile or OverworldAssetKind.NativeObject)
         {
             var tile=renderer.RenderMetatile(room.Slot,asset.NativeId,page,room.Alternate,inheritedTileset);
             return new(tile.CompleteFrame(),tile.UnresolvedCount==0
-                ? "ROM-derived contextual graphic cell; not a verified placeable asset."
+                ? (asset.Kind==OverworldAssetKind.NativeObject
+                    ? "Observed native command matches authored overlay positions in this context; placement not verified."
+                    : "ROM-derived contextual graphic cell; not a verified placeable asset.")
                 : string.Join(", ",tile.Subtiles.Where(t=>t.Gap!=GraphicsGap.None).Select(t=>t.Gap).Distinct()));
         }
         var macro=asset.Macro!;

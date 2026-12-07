@@ -23,6 +23,7 @@
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
       <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
       <Button x:Name="ShowRoomButton" Content="Show room" Padding="8,4" Margin="0,0,12,4" Click="ShowRoom_Click" IsEnabled="False"/>
+      <CheckBox x:Name="AlternateInput" Content="Alternate room" Margin="0,0,12,4" IsEnabled="False" VerticalAlignment="Center"/>
       <Label Content="_Page" Target="{Binding ElementName=PageInput}"/>
       <ComboBox x:Name="PageInput" Width="64" SelectedIndex="0" Margin="0,0,12,4" IsEnabled="False">
         <ComboBoxItem Content="00"/>

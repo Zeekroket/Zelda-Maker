@@ -21,11 +21,17 @@ internal static class OverworldAssetCatalogTests
         check("catalog-native-identities",assets.Count==4 && assets.Select(a=>a.Id).Distinct().Count()==4 &&
             assets.Count(a=>a.NativeId==4)==2 &&
             assets.Single(a=>a.Kind==OverworldAssetKind.Macro).Macro==macro &&
+            assets.Single(a=>a.Kind==OverworldAssetKind.NativeObject).MatchingOverlayContexts!.SequenceEqual(new[]{new AssetRoomContext(6,false)}) &&
             assets.All(a=>a.PlacementLimitation.Length>0));
         check("catalog-context-search",OverworldAssetCatalog.Filter(assets,"tree",null,new(6,true)).Count==1 &&
             OverworldAssetCatalog.Filter(assets,"tree",null,new(6,false)).Count==0 &&
-            OverworldAssetCatalog.Filter(assets,"grass",OverworldAssetCategory.Terrain,new(6,false)).Count==1 &&
+            OverworldAssetCatalog.Filter(assets,"grass",OverworldAssetCategory.Terrain,new(6,false)).Count==2 &&
             OverworldAssetCatalog.Filter(assets,null,null,null).Count==4 &&
             OverworldAssetCatalog.Filter(assets,null,null,new(6,true)).Count==2);
+        check("catalog-authored-overlay-match",OverworldAssetCatalog.MatchesAuthoredOverlay(command,4,room.Overlay) &&
+            !OverworldAssetCatalog.MatchesAuthoredOverlay(command,4,alt.Room.Overlay) &&
+            OverworldAssetCatalog.MatchesAuthoredOverlay(command with {Kind=NativeCommandKind.HorizontalRun,Opcode=0x83,Operand1=0x07,Operand2=4},4,room.Overlay) &&
+            !OverworldAssetCatalog.MatchesAuthoredOverlay(command with {Kind=NativeCommandKind.HorizontalRun,Opcode=0x84,Operand1=0x07,Operand2=4},4,room.Overlay) &&
+            !OverworldAssetCatalog.MatchesAuthoredOverlay(command with {Kind=NativeCommandKind.VerticalRun,Opcode=0xC2,Operand1=0x70,Operand2=4},4,room.Overlay));
     }
 }
