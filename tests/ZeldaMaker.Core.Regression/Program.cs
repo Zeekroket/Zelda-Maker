@@ -20,6 +20,7 @@ if (args.Length != 0)
         "--local-rom" => NativeReaderTests.LocalProbe(args[1]),
         "--local-inventory" => NativeModelTests.LocalProbe(args[1]),
         "--local-graphics" => LadxGraphicsTests.LocalProbe(args[1]),
+        "--local-workflow" => LocalWorkflowProbe.Run(args[1]),
         _ => 2
     };
 
