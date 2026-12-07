@@ -28,6 +28,14 @@ internal static class LadxGraphicsTests
         Put(fixture, 0, 0x2000, 0x26, 0x70);
         Put(fixture, 0x2C, 0x3000, 0x80, 0);
         Put(fixture, 0x2C, 0x3040, 0, 0x80);
+        // Synthetic handler: bank-selection prefix followed by page operand.
+        Put(fixture, 0, 0x1BD0 + 8 * 2, 0x10, 0x20);
+        Put(fixture, 0, 0x2010, 0x3E, 0x0C, 0xCD, 0, 0x21, 0xEA, 0, 0x21, 0x26, 0x71);
+        Put(fixture, 0, 0x2100, 0xC5, 0x47, 0xF0, 0xFE, 0xA7);
+        Put(fixture, 0x2C, 0x3100, 0x80, 0);
+        Put(fixture, 0x2C, 0x3140, 0, 0x80);
+        Put(fixture, 0x2C, 0x3180, 0x80, 0x80);
+        Put(fixture, 0x2C, 0x31C0, 0, 0);
         var reader = new LadxGraphicsReader(new BankedRomReader(fixture));
         var context = new BackgroundContext(2, 16, 0, 0x23, 0x4000);
         var overlay = new byte[80];
@@ -47,6 +55,28 @@ internal static class LadxGraphicsTests
             phase.Subtiles[21].Frame?.At(0,0).ColorWord == 0x03E0 &&
             result.Subtiles[21].Frame?.At(0,0).ColorWord == 0x001F &&
             Reject(() => reader.Render(room, 1)));
+        var warpRoom = room with { Context = context with { Animation = 8 } };
+        check("ladx-graphics-warp-bank-prefix",
+            new[] { 0, 0x40, 0x80, 0xC0 }.Select((page, index) =>
+            {
+                var candidate = reader.Render(warpRoom, page);
+                return candidate.UnresolvedCount == 0 &&
+                    candidate.Subtiles[21].Source == new NativeAddress(0x2C, 0x3100 + page) &&
+                    candidate.Subtiles[21].Frame?.At(0,0).ColorIndex == (index + 1) % 4;
+            }).All(x => x));
+        var malformed = (byte[])fixture.Clone();
+        Put(malformed, 0, 0x2016, 1);
+        var invalidPrefix = new LadxGraphicsReader(new BankedRomReader(malformed)).Render(warpRoom, 0);
+        Put(malformed, 0, 0x2016, 0);
+        Put(malformed, 0, 0x2100, 0);
+        var invalidTarget = new LadxGraphicsReader(new BankedRomReader(malformed)).Render(warpRoom, 0);
+        Put(malformed, 0, 0x1BD0 + 8 * 2, 0xFF, 0x3F);
+        var truncated = new LadxGraphicsReader(new BankedRomReader(malformed)).Render(warpRoom, 0);
+        check("ladx-graphics-warp-prefix-rejection",
+            new[] { invalidPrefix, invalidTarget, truncated }.All(candidate =>
+                candidate.UnresolvedCount == 80 &&
+                candidate.Subtiles[21].Gap == GraphicsGap.AnimationNotResolved &&
+                candidate.Subtiles[21].Frame is null));
         var special = reader.Render(room, 0, true);
         check("ladx-graphics-explicit-context", !result.UsesSpecialContext && special.UsesSpecialContext &&
             special.Subtiles[0].Source == new NativeAddress(0x2F, 0x300) &&
@@ -112,6 +142,13 @@ internal static class LadxGraphicsTests
             Console.WriteLine($"Nominal resolved subtiles={resolved}/81920; readable={total}/81920");
             Console.WriteLine($"Nominal metatile/context candidates={nominal.Count(x=>x.Value)}/{nominal.Count}; contexts={contexts.Count}");
             foreach (var gap in gaps.OrderBy(x=>x.Key)) Console.WriteLine($"{gap.Key}: {gap.Value}");
+            bool warpPagesComplete = true;
+            foreach (int page in new[] { 0, 0x40, 0x80, 0xC0 })
+            {
+                var warp = renderer.RenderRoom(0xCE,page);
+                Console.WriteLine($"Room-CE group={warp.Context.Animation:X2} page={page:X2}: resolved subtiles={320-warp.UnresolvedCount}/320");
+                warpPagesComplete &= warp.Context.Animation == 8 && warp.UnresolvedCount == 0;
+            }
             var special = renderer.RenderRoom(7,0,true);
             Console.WriteLine($"Room-07 special candidate: resolved subtiles={320-special.UnresolvedCount}/320");
             var a2 = renderer.RenderRoom(0xA2,0);
@@ -119,9 +156,10 @@ internal static class LadxGraphicsTests
             bool preserved = VerifiedRom.Open(path).Sha256 == rom.Sha256;
             Console.WriteLine($"Source preserved: {preserved}");
             if (!preserved || blocked != 0 || contexts.Count != 81 || nominal.Count != 2598 ||
-                complete+partial != 256 || total != 81920 || a2.UnresolvedCount != 0)
+                complete != 256 || partial != 0 || total != 81920 || resolved != 81920 ||
+                nominal.Count(x=>x.Value) != 2598 || !warpPagesComplete || a2.UnresolvedCount != 0)
                 return 1;
-            Console.WriteLine("PASS_LOCAL_GRAPHICS_DIAGNOSTIC (candidate coverage only; gaps may remain)");
+            Console.WriteLine("PASS_LOCAL_GRAPHICS_DIAGNOSTIC (all nominal page-zero candidates and CE pages resolved; runtime authenticity not established)");
             return 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)

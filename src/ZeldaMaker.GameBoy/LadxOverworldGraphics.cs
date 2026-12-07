@@ -80,6 +80,28 @@ public sealed class LadxGraphicsReader
             sources[(target + i) / 16] = new(bank, offset + i);
     }
 
+    private bool HasWarpBankPrefix(int handler)
+    {
+        if (handler > BankedRomReader.BankSize - 10) return false;
+        // LD A, base graphics bank; CALL home bank adjustment;
+        // LD [ROM bank select], A; LD H, graphics page.
+        if (reader.ReadByte(0, handler) != 0x3E ||
+            reader.ReadByte(0, handler + 1) != 0x0C ||
+            reader.ReadByte(0, handler + 2) != 0xCD ||
+            reader.ReadByte(0, handler + 5) != 0xEA ||
+            reader.ReadUInt16(0, handler + 6) != 0x2100 ||
+            reader.ReadByte(0, handler + 8) != 0x26) return false;
+        int target = reader.ReadUInt16(0, handler + 3);
+        // Verify the adjustment routine begins by saving BC, retaining the
+        // bank argument and reading the hardware-mode flag.
+        return target <= BankedRomReader.BankSize - 5 &&
+            reader.ReadByte(0, target) == 0xC5 &&
+            reader.ReadByte(0, target + 1) == 0x47 &&
+            reader.ReadByte(0, target + 2) == 0xF0 &&
+            reader.ReadByte(0, target + 3) == 0xFE &&
+            reader.ReadByte(0, target + 4) == 0xA7;
+    }
+
     public LadxRoomGraphicsCandidate Render(NativeOverworld room, int framePageOffset,
         bool useSpecialContext = false)
     {
@@ -108,9 +130,15 @@ public sealed class LadxGraphicsReader
             if (IsDirectPage(context.Animation))
             {
                 int handler = reader.ReadUInt16(0, AnimationTable + context.Animation * 2);
-                if (handler < 0x3FFF && reader.ReadByte(0, handler) == 0x26)
+                int pageInstruction = handler;
+                // The revised warp animation handler explicitly restores the
+                // graphics bank before selecting its page. Only recognize
+                // this prefix for group 08, not arbitrary handler scanning.
+                if (context.Animation == 8 && HasWarpBankPrefix(handler))
+                    pageInstruction += 8;
+                if (pageInstruction < 0x3FFF && reader.ReadByte(0, pageInstruction) == 0x26)
                 {
-                    int high = reader.ReadByte(0, handler + 1);
+                    int high = reader.ReadByte(0, pageInstruction + 1);
                     if (high >= 0x40 && high < 0x80)
                         Upload(0x2C, ((high - 0x40) << 8) + framePageOffset,
                             0x40, bank0, sources, 0x16C0);
