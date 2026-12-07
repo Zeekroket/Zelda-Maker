@@ -171,6 +171,7 @@ public partial class MainWindow : Window
         PageInput.IsEnabled=ShowRoomButton.IsEnabled=true;
         OverviewButton.IsEnabled=true;
         SaveProjectButton.IsEnabled=SaveAsButton.IsEnabled=true;
+        BuildRomButton.IsEnabled=ExportIpsButton.IsEnabled=true;
         UpdateNavigation();UpdateProjectStatus();
     }
 
@@ -218,6 +219,46 @@ public partial class MainWindow : Window
             ErrorStatus.Text="Save failed; edits remain unsaved. "+ex.Message;
             MessageBox.Show(this,ErrorStatus.Text,"Save project",MessageBoxButton.OK,MessageBoxImage.Warning);
             return false;
+        }
+    }
+
+    private void BuildRom_Click(object sender,RoutedEventArgs e) => BuildOutput(false);
+    private void ExportIps_Click(object sender,RoutedEventArgs e) => BuildOutput(true);
+
+    private string? BuildOutput(bool ips)
+    {
+        if(sourcePath is null||sourceRom is null||renderer is null||catalog is null||project is null) return null;
+        CancelDrag();
+        try
+        {
+            // Revalidate the authorized original immediately before building;
+            // the immutable editor snapshot is never written.
+            var original=VerifiedRom.Open(sourcePath);
+            if(original.Sha256!=sourceRom.Sha256) throw new InvalidDataException("Original ROM identity changed.");
+            var result=NativeRomBuild.Build(original,renderer,catalog,project);
+            string extension=ips?".ips":".gbc";
+            var dialog=new SaveFileDialog {Title=ips?"Export development IPS candidate":"Build development ROM candidate",
+                Filter=ips?"IPS patch (*.ips)|*.ips":"Game Boy Color ROM (*.gbc)|*.gbc",
+                DefaultExt=extension,AddExtension=true,OverwritePrompt=false,
+                FileName=project.Name+"-candidate"+extension};
+            if(dialog.ShowDialog(this)!=true) return null;
+            string full=Path.GetFullPath(dialog.FileName);
+            string directory=Path.GetDirectoryName(full)!;
+            string app=Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+            string sourceDirectory=Path.GetDirectoryName(sourcePath)!;
+            if(string.Equals(directory,sourceDirectory,StringComparison.OrdinalIgnoreCase)||
+                string.Equals(directory,app,StringComparison.OrdinalIgnoreCase)||
+                directory.StartsWith(app+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose an output directory separate from the source ROM and application.");
+            var path=NativeOutputFile.WriteNew(full,ips?result.Ips:result.Rom,extension);
+            ErrorStatus.Text=$"Development candidate written: {result.EditedCells} changed cells, {result.ChangedBytes} changed ROM bytes. Gameplay qualification pending.";
+            return path;
+        }
+        catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            ErrorStatus.Text="Build blocked; project and original retained. "+ex.Message;
+            MessageBox.Show(this,ErrorStatus.Text,"Native development output",MessageBoxButton.OK,MessageBoxImage.Warning);
+            return null;
         }
     }
 

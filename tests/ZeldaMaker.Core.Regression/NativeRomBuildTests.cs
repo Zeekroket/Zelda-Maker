@@ -23,6 +23,20 @@ internal static class NativeRomBuildTests
             Reject(()=>NativeRomBuild.Apply(original,new[]{changes[0],changes[0]},2))&&
             Reject(()=>NativeRomBuild.Apply(original,new[]{new NativeByteEdit(0x14E,0x12,2)},1))&&
             Reject(()=>NativeIps.Apply(original,result.Ips[..^1])));
+        string directory=Path.Combine(Path.GetTempPath(),"ZM-NativeOutput-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string target=Path.Combine(directory,"candidate.gbc");
+            NativeOutputFile.WriteNew(target,result.Rom,".gbc");
+            bool blocked=false;
+            try { _=NativeOutputFile.WriteNew(target,original,".gbc"); } catch(IOException) {blocked=true;}
+            string patch=Path.Combine(directory,"candidate.ips");
+            NativeOutputFile.WriteNew(patch,result.Ips,".ips");
+            check("native-output-new-file",blocked&&File.ReadAllBytes(target).SequenceEqual(result.Rom)&&
+                NativeIps.Apply(original,File.ReadAllBytes(patch)).SequenceEqual(result.Rom));
+        }
+        finally {Directory.Delete(directory,true);}
         var context=new BackgroundContext(2,3,0,0x23,0x4000);
         var cells=new byte[80];cells[11]=4;cells[12]=9;
         var overlay=new NativeOverworld(6,new(0x26,0,80),cells,context,null);

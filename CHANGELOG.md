@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Build and export native development ROM/IPS candidates for byte-identical no-op and guarded same-size direct-cell substitutions; unsupported edits block export.
+
 - Save and reopen versioned local visual draft projects, with exact source ROM identity, restored room/view settings, staged saves and previous-version backups.
 
 - Add in-memory visual draft placement/replacement, keyboard movement, removal and undo/redo of resolved contextual graphic candidates; native placement and output are not yet qualified.

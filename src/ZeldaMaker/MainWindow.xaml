@@ -16,7 +16,7 @@
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
       <TextBlock Text="Maker workspace • development • 0.1.0-dev" Margin="0,6,0,12"/>
-      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native placement validation and ROM output are not available yet." TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native development output supports verified direct-cell candidates only; other edits remain blocked." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
       <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
@@ -24,6 +24,10 @@
       <Button Content="Recover…" Click="RecoverProject_Click" Padding="12,6" Margin="0,0,8,4"/>
       <Button x:Name="SaveProjectButton" Content="_Save" IsEnabled="False" Click="SaveProject_Click" Padding="12,6" Margin="0,0,4,4"/>
       <Button x:Name="SaveAsButton" Content="Save As…" IsEnabled="False" Click="SaveAs_Click" Padding="12,6" Margin="0,0,12,4"/>
+      <Button x:Name="BuildRomButton" Content="Build ROM…" Click="BuildRom_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,4,4"/>
+      <Button x:Name="ExportIpsButton" Content="Export IPS…" Click="ExportIps_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,12,4"/>
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
       <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
       <Button x:Name="ShowRoomButton" Content="Show room" Padding="8,4" Margin="0,0,12,4" Click="ShowRoom_Click" IsEnabled="False"/>
