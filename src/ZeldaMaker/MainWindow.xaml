@@ -1,29 +1,59 @@
 <Window x:Class="ZeldaMaker.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Zelda Maker — Development foundation" Width="760" Height="460"
- MinWidth="420" MinHeight="300" WindowStartupLocation="CenterScreen">
+ xmlns:local="clr-namespace:ZeldaMaker"
+ Title="Zelda Maker — Overworld graphics preview" Width="860" Height="680"
+ MinWidth="420" MinHeight="300" WindowStartupLocation="CenterScreen"
+ UseLayoutRounding="True" SnapsToDevicePixels="True" DpiChanged="Window_DpiChanged">
   <Grid Margin="24">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
-      <TextBlock Text="Development foundation • 0.1.0-dev" Margin="0,6,0,20"/>
+      <TextBlock Text="Read-only overworld graphics preview • 0.1.0-dev" Margin="0,6,0,12"/>
+      <TextBlock Text="Open an original US v1.2 ROM. No project, ROM output or emulator is created." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
-    <Border Grid.Row="1" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1" Padding="16">
-      <StackPanel>
-        <TextBlock Text="Windows build foundation" FontWeight="SemiBold" FontSize="18"/>
-        <TextBlock TextWrapping="Wrap" Margin="0,10,0,0"
-          Text="This is a development shell, not a functional ROM editor. No ROM, project or external emulator is opened or modified."/>
-        <TextBlock TextWrapping="Wrap" Margin="0,10,0,0"
-          Text="The maker interface and native asset operations will follow the accepted UX and coverage contracts."/>
-      </StackPanel>
+    <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
+      <Button Content="Open ROM…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
+      <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
+      <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
+      <Button x:Name="ShowRoomButton" Content="Show room" Padding="8,4" Margin="0,0,12,4" Click="ShowRoom_Click" IsEnabled="False"/>
+      <Label Content="_Page" Target="{Binding ElementName=PageInput}"/>
+      <ComboBox x:Name="PageInput" Width="64" SelectedIndex="0" Margin="0,0,12,4" IsEnabled="False">
+        <ComboBoxItem Content="00"/>
+        <ComboBoxItem Content="40"/>
+        <ComboBoxItem Content="80"/>
+        <ComboBoxItem Content="C0"/>
+      </ComboBox>
+      <Label Content="_Zoom" Target="{Binding ElementName=ZoomInput}"/>
+      <ComboBox x:Name="ZoomInput" Width="64" SelectedIndex="2" Margin="0,0,0,4" SelectionChanged="Zoom_Changed">
+        <ComboBoxItem Content="1x"/>
+        <ComboBoxItem Content="2x"/>
+        <ComboBoxItem Content="3x"/>
+        <ComboBoxItem Content="4x"/>
+      </ComboBox>
+    </WrapPanel>
+    <Border Grid.Row="2" SnapsToDevicePixels="False" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1" Padding="12">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+        <local:PhysicalPixelImage x:Name="RoomImage" SnapsToDevicePixels="False" HorizontalAlignment="Left" VerticalAlignment="Top"
+          Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor"
+          AutomationProperties.Name="Read-only overworld room graphics"
+          MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"/>
+      </ScrollViewer>
     </Border>
-    <Button Grid.Row="2" Content="Close" HorizontalAlignment="Right"
-      MinWidth="100" Padding="12,6" Margin="0,16,0,0" IsCancel="True"
-      Click="Close_Click" AutomationProperties.Name="Close development foundation"/>
+    <StackPanel Grid.Row="3" Margin="0,10,0,0">
+      <TextBlock x:Name="RoomStatus" Text="No ROM opened." TextWrapping="Wrap"/>
+      <TextBlock x:Name="PresentationStatus" TextWrapping="Wrap"/>
+      <TextBlock x:Name="CellStatus" Text="Cell: —"/>
+      <TextBlock x:Name="ErrorStatus" TextWrapping="Wrap"/>
+    </StackPanel>
+    <Button Grid.Row="4" Content="Close" HorizontalAlignment="Right"
+      MinWidth="100" Padding="12,6" Margin="0,12,0,0" IsCancel="True"
+      Click="Close_Click" AutomationProperties.Name="Close graphics preview"/>
   </Grid>
 </Window>

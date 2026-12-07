@@ -19,6 +19,7 @@ if (args.Length != 0)
     {
         "--local-rom" => NativeReaderTests.LocalProbe(args[1]),
         "--local-inventory" => NativeModelTests.LocalProbe(args[1]),
+        "--local-graphics" => LadxGraphicsTests.LocalProbe(args[1]),
         _ => 2
     };
 
@@ -90,6 +91,10 @@ Check("atomic-undo-redo", session.Undo() && ReferenceEquals(snapshot, session.St
 Check("original-snapshot-preserved", initial.Placements.Count == 1 && initial.Placements[b] == q);
 NativeReaderTests.Run(Check);
 NativeModelTests.Run(Check);
+CgbGraphicsTests.Run(Check);
+LadxGraphicsTests.Run(Check);
+NativeMacroTests.Run(Check);
+NativeAlternateTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — Roadmap 01 development
+
+- Add a read-only overworld graphics preview for the verified original US v1.2 ROM, with room and animation-page selection, native room-07 tileset selection and integer physical-pixel zoom. No project editing or ROM output yet.
+
 ## Unreleased — Roadmap 00 foundation
 
 - Adopt standalone Windows C#/.NET 10 LTS/WPF architecture and Link's Awakening DX v1.2 as first supported ROM target; preserve complete native asset scope and external SameBoy workflow.
