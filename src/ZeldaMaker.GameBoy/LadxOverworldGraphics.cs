@@ -24,24 +24,63 @@ public sealed record LadxRoomGraphicsCandidate(int Slot, BackgroundContext Conte
     }
 }
 
+public sealed record LadxMetatileGraphicsCandidate(byte Metatile, BackgroundContext Context,
+    int FramePageOffset, IReadOnlyList<LadxSubtileCandidate> Subtiles)
+{
+    public int UnresolvedCount => Subtiles.Count(x => x.Gap != GraphicsGap.None);
+    public CgbFrame? CompleteFrame()
+    {
+        if (UnresolvedCount != 0) return null;
+        var pixels = new CgbPixel[256];
+        foreach (var tile in Subtiles)
+            for (int y=0;y<8;y++)
+                for (int x=0;x<8;x++)
+                    pixels[(tile.Y*8+y)*16+tile.X*8+x] = tile.Frame!.At(x,y);
+        return new(16,16,pixels);
+    }
+}
+
 // Revision-bound production entry point. The native inventory and graphics
 // reader share a single immutable verified ROM snapshot.
 public sealed class LadxOverworldRenderer
 {
     private readonly LadxGraphicsReader graphics;
     public NativeInventory Inventory { get; }
+    public IReadOnlyList<NativeAlternateOverworld> AlternateRooms { get; }
+    public IReadOnlyList<NativeOverworldMacro> Macros { get; }
 
     public LadxOverworldRenderer(VerifiedRom rom)
     {
         ArgumentNullException.ThrowIfNull(rom);
         Inventory = NativeInventory.Read(rom);
         graphics = new LadxGraphicsReader(rom.Reader);
+        AlternateRooms = NativeAlternateOverworldReader.Read(rom, Inventory);
+        Macros = NativeOverworldMacros.Read(rom);
     }
 
     // Native overworld selection is the verified room-07 loader exception;
     // RenderRoom retains explicit nominal/structural comparison access.
     public LadxRoomGraphicsCandidate RenderNativeRoom(int slot, int framePageOffset) =>
         RenderRoom(slot, framePageOffset, useSpecialContext: slot == 0x07);
+
+    public LadxRoomGraphicsCandidate RenderAlternateRoom(int slot, int framePageOffset)
+    {
+        var alternate = AlternateRooms.SingleOrDefault(x => x.Room.Slot == slot)
+            ?? throw new ArgumentException("No native alternate overworld room.", nameof(slot));
+        return graphics.Render(alternate.Room, framePageOffset);
+    }
+
+    public LadxMetatileGraphicsCandidate RenderMetatile(int slot, byte metatile,
+        int framePageOffset, bool alternate = false)
+    {
+        if ((uint)slot >= 256) throw new ArgumentOutOfRangeException(nameof(slot));
+        var room = alternate
+            ? (AlternateRooms.SingleOrDefault(x => x.Room.Slot == slot)
+                ?? throw new ArgumentException("No native alternate overworld room.")).Room
+            : Inventory.Overworld[slot];
+        var context = room.SpecialRoomContextCandidate ?? room.Context;
+        return graphics.RenderMetatile(context, metatile, framePageOffset);
+    }
 
     public LadxRoomGraphicsCandidate RenderRoom(int slot, int framePageOffset,
         bool useSpecialContext = false)
@@ -118,6 +157,35 @@ public sealed class LadxGraphicsReader
         var context = useSpecialContext
             ? room.SpecialRoomContextCandidate ?? throw new ArgumentException("No special context candidate.")
             : room.Context;
+        var prepared = Prepare(context, framePageOffset);
+        var subtiles = new LadxSubtileCandidate[320];
+        for (int cell=0;cell<80;cell++)
+            for (int part=0;part<4;part++)
+            {
+                int x=cell%10*2+part%2, y=cell/10*2+part/2;
+                subtiles[y*20+x] = RenderPart(prepared,context,room.Overlay[cell],part,x,y);
+            }
+        return new(room.Slot,context,useSpecialContext,framePageOffset,
+            Array.AsReadOnly(prepared.Palette),Array.AsReadOnly(subtiles));
+    }
+
+    public LadxMetatileGraphicsCandidate RenderMetatile(BackgroundContext context,
+        byte metatile,int framePageOffset)
+    {
+        var prepared = Prepare(context,framePageOffset);
+        var subtiles = new LadxSubtileCandidate[4];
+        for (int part=0;part<4;part++)
+            subtiles[part] = RenderPart(prepared,context,metatile,part,part%2,part/2);
+        return new(metatile,context,framePageOffset,Array.AsReadOnly(subtiles));
+    }
+
+    private sealed record Prepared(byte[] Bank0,byte[] Bank1,NativeAddress?[] Sources,
+        byte[] Palette,byte[] Attributes);
+
+    private Prepared Prepare(BackgroundContext context,int framePageOffset)
+    {
+        if (framePageOffset is not (0 or 0x40 or 0x80 or 0xC0))
+            throw new ArgumentOutOfRangeException(nameof(framePageOffset));
         var bank0 = (byte[])common.Clone();
         var sources = (NativeAddress?[])commonSources.Clone();
         var bank1 = new byte[CgbGraphics.VramBankSize];
@@ -155,28 +223,26 @@ public sealed class LadxGraphicsReader
         var palette = reader.CopyBytes(0x21, paletteOffset, 64);
         var attributes = reader.CopyBytes(context.AttributeBank,
             reader.ResolvePointer(context.AttributeBank, context.AttributeAddress), 1024);
-        var subtiles = new LadxSubtileCandidate[320];
-        for (int cell = 0; cell < 80; cell++)
-            for (int part = 0; part < 4; part++)
-            {
-                int entry = room.Overlay[cell] * 4 + part;
-                byte tile = metatiles[entry];
-                var attr = new CgbTileAttributes(attributes[entry]);
-                int x = cell % 10 * 2 + part % 2, y = cell / 10 * 2 + part / 2;
-                int offset = CgbGraphics.TileOffset(tile, false);
-                NativeAddress? source = attr.Bank == 0 ? sources[offset / 16] : null;
-                GraphicsGap gap = source is not null ? GraphicsGap.None :
-                    attr.Bank != 0 ? GraphicsGap.VramBankNotResolved :
-                    context.Animation != 0 && (tile is >= 0x6C and <= 0x6F ||
-                        context.Animation == 7 && tile is >= 0x0C and <= 0x0F)
-                        ? GraphicsGap.AnimationNotResolved :
-                    context.Tileset == 0x0F && tile < 0x20
-                        ? GraphicsGap.PreviousTilesetRequired : GraphicsGap.TileUploadNotResolved;
-                CgbFrame? frame = source is null ? null :
-                    CgbGraphics.RenderTile(bank0, bank1, palette, tile, attr, false);
-                subtiles[y * 20 + x] = new(x, y, tile, attr, source, gap, frame);
-            }
-        return new(room.Slot, context, useSpecialContext, framePageOffset,
-            Array.AsReadOnly(palette), Array.AsReadOnly(subtiles));
+        return new(bank0,bank1,sources,palette,attributes);
+    }
+
+    private LadxSubtileCandidate RenderPart(Prepared prepared,BackgroundContext context,
+        byte metatile,int part,int x,int y)
+    {
+        int entry = metatile * 4 + part;
+        byte tile = metatiles[entry];
+        var attr = new CgbTileAttributes(prepared.Attributes[entry]);
+        int offset = CgbGraphics.TileOffset(tile, false);
+        NativeAddress? source = attr.Bank == 0 ? prepared.Sources[offset / 16] : null;
+        GraphicsGap gap = source is not null ? GraphicsGap.None :
+            attr.Bank != 0 ? GraphicsGap.VramBankNotResolved :
+            context.Animation != 0 && (tile is >= 0x6C and <= 0x6F ||
+                context.Animation == 7 && tile is >= 0x0C and <= 0x0F)
+                ? GraphicsGap.AnimationNotResolved :
+            context.Tileset == 0x0F && tile < 0x20
+                ? GraphicsGap.PreviousTilesetRequired : GraphicsGap.TileUploadNotResolved;
+        CgbFrame? frame = source is null ? null :
+            CgbGraphics.RenderTile(prepared.Bank0, prepared.Bank1, prepared.Palette, tile, attr, false);
+        return new(x,y,tile,attr,source,gap,frame);
     }
 }

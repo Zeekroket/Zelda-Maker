@@ -50,6 +50,12 @@ internal static class LadxGraphicsTests
             result.Subtiles[319].X == 19 && result.Subtiles[319].Y == 15 &&
             result.UnresolvedCount == 0 && result.CompleteFrame()?.Width == 160 &&
             result.CompleteFrame()?.At(0,0).ColorWord == 0x1F);
+        var metatile = reader.RenderMetatile(context,0,0);
+        check("ladx-graphics-metatile-context", metatile.UnresolvedCount == 0 &&
+            metatile.CompleteFrame()?.Width == 16 &&
+            metatile.CompleteFrame()?.Height == 16 &&
+            Enumerable.Range(0,256).All(i => metatile.CompleteFrame()!.At(i%16,i/16) ==
+                result.CompleteFrame()!.At(i%16,i/16)));
         var phase = reader.Render(room, 0x40);
         check("ladx-graphics-frame-page", phase.Subtiles[21].Source == new NativeAddress(0x2C, 0x3040) &&
             phase.Subtiles[21].Frame?.At(0,0).ColorWord == 0x03E0 &&
@@ -157,6 +163,26 @@ internal static class LadxGraphicsTests
                 Console.WriteLine($"Room-CE group={warp.Context.Animation:X2} page={page:X2}: resolved subtiles={320-warp.UnresolvedCount}/320");
                 warpPagesComplete &= warp.Context.Animation == 8 && warp.UnresolvedCount == 0;
             }
+            var alternates = renderer.AlternateRooms;
+            int alternateCells = 0, alternateResolved = 0;
+            foreach (var alternate in alternates)
+            {
+                var frame = renderer.RenderAlternateRoom(alternate.Room.Slot,0);
+                alternateCells += alternate.Room.Overlay.Count;
+                alternateResolved += 320-frame.UnresolvedCount;
+                Console.WriteLine($"Alternate room {alternate.Room.Slot:X2}: resolved={320-frame.UnresolvedCount}/320");
+            }
+            Console.WriteLine($"Alternate overlays={alternates.Count}/6; cells={alternateCells}/480; resolved subtiles={alternateResolved}/1920");
+            var macroPairs = new HashSet<(int Slot,bool Alternate,byte Id)>();
+            foreach (var binding in renderer.Inventory.Objects.Where(x =>
+                x.Id.Group == NativeRoomGroup.Overworld && x.Id.Value is >= 0xF5 and <= 0xFD))
+                foreach (var id in macros.Single(m=>m.Id==binding.Id.Value).Cells.SelectMany(c=>c.MetatileCandidates))
+                    macroPairs.Add((binding.Key.Slot,binding.Key.Variant!="primary",id));
+            int macroResolved = 0;
+            foreach (var pair in macroPairs)
+                if (renderer.RenderMetatile(pair.Slot,pair.Id,0,pair.Alternate).UnresolvedCount==0)
+                    macroResolved++;
+            Console.WriteLine($"Macro room/variant/metatile candidates={macroResolved}/{macroPairs.Count}");
             var special = renderer.RenderRoom(7,0,true);
             Console.WriteLine($"Room-07 special candidate: resolved subtiles={320-special.UnresolvedCount}/320");
             var a2 = renderer.RenderRoom(0xA2,0);
@@ -165,7 +191,9 @@ internal static class LadxGraphicsTests
             Console.WriteLine($"Source preserved: {preserved}");
             if (!preserved || blocked != 0 || contexts.Count != 81 || nominal.Count != 2598 ||
                 complete != 256 || partial != 0 || total != 81920 || resolved != 81920 ||
-                nominal.Count(x=>x.Value) != 2598 || !warpPagesComplete || a2.UnresolvedCount != 0)
+                nominal.Count(x=>x.Value) != 2598 || !warpPagesComplete || a2.UnresolvedCount != 0 || special.UnresolvedCount != 0 ||
+                alternates.Count != 6 || alternateCells != 480 || alternateResolved != 1920 ||
+                macroResolved != macroPairs.Count)
                 return 1;
             Console.WriteLine("PASS_LOCAL_GRAPHICS_DIAGNOSTIC (all nominal page-zero candidates and CE pages resolved; runtime authenticity not established)");
             return 0;
