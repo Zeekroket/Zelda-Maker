@@ -16,7 +16,7 @@
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
       <TextBlock Text="Maker workspace • development • 0.1.0-dev" Margin="0,6,0,12"/>
-      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Saving and native output are not available yet." TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Visual draft edits are not native placement validation. Saving and native output are not available yet." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
       <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
@@ -50,6 +50,11 @@
         <ComboBoxItem Content="3x"/>
         <ComboBoxItem Content="4x"/>
       </ComboBox>
+      <CheckBox x:Name="EditDraftInput" Content="Edit visual draft" IsEnabled="False"
+        Checked="Footprint_Changed" Unchecked="Footprint_Changed" Margin="12,0,0,4" VerticalAlignment="Center"/>
+      <Button x:Name="UndoDraft" Content="Undo" IsEnabled="False" Click="Undo_Click" Padding="8,4" Margin="4,0,0,4"/>
+      <Button x:Name="RedoDraft" Content="Redo" IsEnabled="False" Click="Redo_Click" Padding="8,4" Margin="4,0,0,4"/>
+      <Button x:Name="RemoveDraft" Content="Remove draft" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
       <CheckBox x:Name="FootprintInput" Content="Preview asset footprint" Margin="12,0,0,4"
         VerticalAlignment="Center" Checked="Footprint_Changed" Unchecked="Footprint_Changed"/>
       <CheckBox x:Name="GridInput" Content="Grid" Margin="12,0,0,4" VerticalAlignment="Center"
@@ -106,10 +111,11 @@
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
         <local:PhysicalPixelImage x:Name="RoomImage" SnapsToDevicePixels="False" HorizontalAlignment="Left" VerticalAlignment="Top"
           Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor"
-          AutomationProperties.Name="Read-only overworld room graphics"
+          AutomationProperties.Name="Overworld visual draft canvas"
           MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"
           Focusable="True" KeyboardNavigation.IsTabStop="True" KeyDown="RoomImage_KeyDown"
-          MouseLeftButtonDown="RoomImage_SelectCell"/>
+          MouseLeftButtonDown="RoomImage_SelectCell" MouseLeftButtonUp="RoomImage_ReleaseCell"
+          LostMouseCapture="RoomImage_LostCapture"/>
       </ScrollViewer>
       </Border>
       <ScrollViewer Grid.Column="2" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
@@ -123,6 +129,7 @@
             Click="GoToAssetRoom_Click" Margin="0,6,0,6"/>
           <TextBlock x:Name="AssetDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="AssetLimitations" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <TextBlock x:Name="NativeCellDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
       </ScrollViewer>
     </Grid>
