@@ -21,6 +21,7 @@
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
       <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
       <Button Content="Open project…" Click="OpenProject_Click" Padding="12,6" Margin="0,0,8,4"/>
+      <Button Content="Recover…" Click="RecoverProject_Click" Padding="12,6" Margin="0,0,8,4"/>
       <Button x:Name="SaveProjectButton" Content="_Save" IsEnabled="False" Click="SaveProject_Click" Padding="12,6" Margin="0,0,4,4"/>
       <Button x:Name="SaveAsButton" Content="Save As…" IsEnabled="False" Click="SaveAs_Click" Padding="12,6" Margin="0,0,12,4"/>
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>

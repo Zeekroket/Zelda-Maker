@@ -33,14 +33,21 @@ internal static class ProjectDocumentTests
                 Reject(Encoding.UTF8.GetBytes(json.Replace("\"schemaVersion\": 1","\"schemaVersion\": 1, \"unknown\": 0")))&&
                 Reject(new byte[ProjectDocumentCodec.MaxBytes+1]));
             string file=Path.Combine(directory,"fixture.zmp");
-            var saved=ProjectFileStore.Save(file,doc,null);
+            string recovery=Path.Combine(directory,"recovery");
+            var saved=ProjectFileStore.Save(file,doc,null,recovery);
             project.MarkSaved();
             bool create=File.ReadAllBytes(file).SequenceEqual(bytes)&&!project.HasEdits&&saved.BackupPath is null;
             var updated=doc with {Zoom=4};
-            var second=ProjectFileStore.Save(file,updated,saved.File);
+            var second=ProjectFileStore.Save(file,updated,saved.File,recovery);
             check("project-file-save-replace",create&&second.BackupPath is not null&&
                 File.ReadAllBytes(second.BackupPath).SequenceEqual(bytes)&&
                 ProjectFileStore.Open(file).Document.Zoom==4);
+            var record=Directory.GetFiles(recovery,"*.json").Single(p=>
+                ProjectRecovery.Inspect(recovery,p).Record.PriorDigest is not null);
+            var recovered=ProjectRecovery.Inspect(recovery,record);
+            check("project-recovery-verification",recovered.Options.Any(o=>o.Label=="Previous verified version"&&o.Document.Zoom==3)&&
+                recovered.Options.Any(o=>o.Label=="Current committed candidate"&&o.Document.Zoom==4)&&
+                recovered.Record.ProjectId==doc.ProjectId);
             var current=File.ReadAllBytes(file);
             bool conflict=false,exists=false,busy=false;
             try { _=ProjectFileStore.Save(file,doc,saved.File); } catch(IOException) { conflict=true; }

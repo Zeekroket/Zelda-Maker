@@ -78,31 +78,71 @@ public partial class MainWindow : Window
         try
         {
             var file=ProjectFileStore.Open(dialog.FileName);
-            var d=file.Document;
-            // Keep the existing verified snapshot when it matches exactly;
-            // otherwise the user chooses the original, including moved ROMs.
-            string? path=sourceRom?.Sha256==d.SourceIdentity?sourcePath:null;
-            VerifiedRom? rom=null;
-            if(path is not null)
-            {
-                try { rom=VerifiedRom.Open(path); }
-                catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
-                { path=null; }
-                if(rom?.Sha256!=d.SourceIdentity) { rom=null;path=null; }
-            }
-            if(rom is null)
-            {
-                path=ChooseSource(d.SourcePath);
-                if(path is null) return;
-                rom=VerifiedRom.Open(path);
-            }
-            if(rom.Sha256!=d.SourceIdentity) throw new InvalidDataException("Selected ROM does not match the project's exact source identity.");
-            var next=new WorkspaceProject(d.Name,d.SourceIdentity,ProjectDocumentCodec.Restore(d),
-                new RoomId(d.Room.Map,d.Room.Room,d.Room.Variant));
-            OpenSession(rom,path!,next,d.Page,d.Zoom,d.Grid,file);
+            RestoreDocument(file.Document,file);
         }
         catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { ErrorStatus.Text="Cannot open project: "+ex.Message; }
+    }
+
+    private static string RecoveryRoot()
+    {
+        var paths=StoragePaths.Resolve(AppContext.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        return Path.Combine(paths.Root,"data","recovery");
+    }
+
+    private void RecoverProject_Click(object sender,RoutedEventArgs e)
+    {
+        CancelDrag();
+        if(!ConfirmDiscard()) return;
+        try
+        {
+            var root=RecoveryRoot();
+            if(!Directory.Exists(root)) { ErrorStatus.Text="No local recovery records yet.";return; }
+            var dialog=new OpenFileDialog{Title="Choose a local recovery record",InitialDirectory=root,
+                Filter="Recovery record (*.json)|*.json",CheckFileExists=true,Multiselect=false};
+            if(dialog.ShowDialog(this)!=true) return;
+            var inspection=ProjectRecovery.Inspect(root,dialog.FileName);
+            if(inspection.Options.Count==0) { ErrorStatus.Text="No verified recovery version is available.";return; }
+            var window=new Window {Owner=this,Title="Recover project copy",Width=440,Height=240,
+                WindowStartupLocation=WindowStartupLocation.CenterOwner};
+            var panel=new DockPanel {Margin=new Thickness(16)};
+            var note=new TextBlock{Text="Choose a verified version. It opens as an unsaved copy; existing files remain untouched.",
+                TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};
+            DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
+            var open=new Button{Content="Open copy",IsDefault=true,Margin=new Thickness(0,8,0,0)};
+            DockPanel.SetDock(open,Dock.Bottom);panel.Children.Add(open);
+            var list=new ListBox {ItemsSource=inspection.Options,DisplayMemberPath="Label",SelectedIndex=0};
+            panel.Children.Add(list);open.Click+=(_,_)=>{if(list.SelectedItem is RecoveryOption)window.DialogResult=true;};
+            window.Content=panel;
+            if(window.ShowDialog()==true&&list.SelectedItem is RecoveryOption option)
+                RestoreDocument(option.Document,null);
+        }
+        catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { ErrorStatus.Text="Recovery blocked: "+ex.Message; }
+    }
+
+    private void RestoreDocument(ProjectDocument d,OpenProjectFile? file)
+    {
+        string? path=sourceRom?.Sha256==d.SourceIdentity?sourcePath:null;
+        VerifiedRom? rom=null;
+        if(path is not null)
+        {
+            try { rom=VerifiedRom.Open(path); }
+            catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+            { path=null; }
+            if(rom?.Sha256!=d.SourceIdentity) { rom=null;path=null; }
+        }
+        if(rom is null)
+        {
+            path=ChooseSource(d.SourcePath);
+            if(path is null) return;
+            rom=VerifiedRom.Open(path);
+        }
+        if(rom.Sha256!=d.SourceIdentity) throw new InvalidDataException("Selected ROM does not match the project's exact source identity.");
+        var next=new WorkspaceProject(d.Name,d.SourceIdentity,ProjectDocumentCodec.Restore(d),
+            new RoomId(d.Room.Map,d.Room.Room,d.Room.Variant));
+        OpenSession(rom,path!,next,d.Page,d.Zoom,d.Grid,file);
     }
 
     private void OpenSession(VerifiedRom rom,string path,WorkspaceProject next,int page,int zoom,bool grid,OpenProjectFile? file)
@@ -162,9 +202,10 @@ public partial class MainWindow : Window
                 string.Equals(directory,app,StringComparison.OrdinalIgnoreCase)||
                 directory.StartsWith(app+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose a project directory separate from the source ROM and application.");
+            draft?.ValidateRestoredState();
             var doc=ProjectDocumentCodec.Capture(project,sourcePath,currentPage,scale,GridInput.IsChecked==true);
             if(baseline is null) doc=doc with {Name=Path.GetFileNameWithoutExtension(full)};
-            var result=ProjectFileStore.Save(full,doc,baseline);
+            var result=ProjectFileStore.Save(full,doc,baseline,RecoveryRoot());
             openedProject=result.File;
             project.Rename(doc.Name);
             project.MarkSaved();
@@ -698,7 +739,7 @@ public partial class MainWindow : Window
 
     private bool ConfirmDiscard()
     {
-        if(project?.HasEdits!=true) return true;
+        if(project is null||(!project.HasEdits&&(openedProject is not null||project.Session.State.Placements.Count==0))) return true;
         var choice=MessageBox.Show(this,"Save changes before leaving this project? Yes = Save, No = Discard.",
             "Unsaved edits",MessageBoxButton.YesNoCancel,MessageBoxImage.Warning);
         return choice==MessageBoxResult.No || (choice==MessageBoxResult.Yes && TrySaveProject(false));

@@ -51,7 +51,7 @@ public static class ProjectFileStore
         return new(full,ProjectDocumentCodec.Decode(bytes),Digest(bytes));
     }
 
-    public static ProjectSaveResult Save(string path,ProjectDocument document,OpenProjectFile? baseline)
+    public static ProjectSaveResult Save(string path,ProjectDocument document,OpenProjectFile? baseline,string? recoveryRoot=null)
     {
         var full=SafePath(path);
         if(baseline is not null && (!string.Equals(full,baseline.Path,
@@ -65,7 +65,8 @@ public static class ProjectFileStore
         if(File.Exists(lockPath)&&(File.GetAttributes(lockPath)&FileAttributes.ReparsePoint)!=0)
             throw new IOException("Invalid project lock.");
         using var held=new FileStream(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-        string suffix=Guid.NewGuid().ToString("N");
+        Guid transaction=Guid.NewGuid();
+        string suffix=transaction.ToString("N");
         string stage=full+"."+suffix+".pending";
         string backup=full+"."+suffix+".backup";
         if(baseline is null)
@@ -78,6 +79,9 @@ public static class ProjectFileStore
             if(current.Digest!=baseline.Digest||current.Document.ProjectId!=document.ProjectId)
                 throw new IOException("Project was changed outside this session; use Save As.");
         }
+        if(recoveryRoot is not null)
+            ProjectRecovery.Record(recoveryRoot,new ProjectRecoveryRecord(1,transaction,document.ProjectId,
+                document.SourceIdentity,full,Digest(bytes),baseline?.Digest));
         // Retain owned stage/backup on failure, never delete unknown files.
         using(var output=new FileStream(stage,FileMode.CreateNew,FileAccess.Write,FileShare.None))
         {
