@@ -129,6 +129,7 @@
             Click="GoToAssetRoom_Click" Margin="0,6,0,6"/>
           <TextBlock x:Name="AssetDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="AssetLimitations" TextWrapping="Wrap" Margin="0,8,0,0"/>
+          <TextBlock x:Name="NativeCellDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
       </ScrollViewer>
     </Grid>

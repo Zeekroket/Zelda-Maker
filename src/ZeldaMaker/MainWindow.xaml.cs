@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private Cell? hoverCell;
     private WorkspaceProject? project;
     private GraphicDraftEditor? draft;
+    private NativeFootprintEvidence? nativeEvidence;
+    private VerifiedRom? sourceRom;
     private CgbFrame? originalFrame;
     private Placement? draggedPlacement;
     private Cell? grabbedCell;
@@ -56,6 +58,7 @@ public partial class MainWindow : Window
             var nextProject=new WorkspaceProject("Untitled project",rom.Sha256,
                 new ProjectState(new ProjectId(Guid.NewGuid())),NativeModelRules.RoomIdentity(0xA2,RoomEvidence.Primary));
             renderer = next;
+            sourceRom=rom;
             catalog = nextCatalog;
             project=nextProject;
             draft=new GraphicDraftEditor(nextProject.Session,ResolveDraftAppearance);
@@ -147,6 +150,8 @@ public partial class MainWindow : Window
             return;
         }
         var room=NativeModelRules.RoomIdentity(candidate.Slot,alternate?RoomEvidence.AlternateCandidate:RoomEvidence.Primary);
+        var context=new AssetRoomContext(candidate.Slot,alternate);
+        var evidence=NativeFootprintEvidence.Read(renderer!,context);
         var composed=draft?.Compose(room,next,candidate.FramePageOffset)??next;
         Present(composed,VisualTreeHelper.GetDpi(RoomImage),scale);
         originalFrame=next;
@@ -157,7 +162,8 @@ public partial class MainWindow : Window
             " • 320/320 resolved subtiles • raw CGB colors";
         ErrorStatus.Text = "";
         CellStatus.Text = "Cell: —";
-        currentContext = new AssetRoomContext(candidate.Slot,alternate);
+        currentContext=context;
+        nativeEvidence=evidence;
         currentPage = candidate.FramePageOffset;
         project?.Session.Navigate(room);
         hoverCell=null;
@@ -291,8 +297,22 @@ public partial class MainWindow : Window
     {
         if(RoomImage is null || GridInput is null) return;
         RoomImage.SetInspection(GridInput.IsChecked==true,inspectionCell?.X,inspectionCell?.Y);
-        if(inspectionCell is not Cell cell || catalog is null || currentContext is null) return;
+        if(inspectionCell is not Cell cell || catalog is null || currentContext is null)
+        {
+            if(NativeCellDetails is not null) NativeCellDetails.Text="";
+            return;
+        }
         var asset=InspectAsset(cell);
+        if(NativeCellDetails is not null && nativeEvidence is not null && sourceRom is not null)
+        {
+            var authored=catalog.OverlayAt(currentContext,cell.X,cell.Y);
+            var candidates=nativeEvidence.At(cell.X,cell.Y);
+            var refs=string.Join(", ",candidates.Select(c=>$"{c.Binding.Id.Value:X2} (#{c.Binding.Key.Ordinal})"));
+            NativeCellDetails.Text=$"Original overlay: {authored.NativeId:X2}\nNative command footprint candidates: {candidates.Count}"+
+                (candidates.Count==0?"":$" — {refs}")+
+                $"\nRaw original overlay physics flag: {NativeOverworldPhysics.Read(sourceRom,authored.NativeId):X2}"+
+                "\nAuthored graphic evidence, not verified runtime ownership.";
+        }
         CellStatus.Text=$"Cell: {cell.X}, {cell.Y} • {asset.Name}";
         AutomationProperties.SetHelpText(RoomImage,CellStatus.Text);
     }
