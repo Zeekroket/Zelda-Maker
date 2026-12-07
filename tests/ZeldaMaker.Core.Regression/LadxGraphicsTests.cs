@@ -107,6 +107,14 @@ internal static class LadxGraphicsTests
         {
             var rom = VerifiedRom.Open(path);
             var renderer = new LadxOverworldRenderer(rom);
+            var macros = NativeOverworldMacros.Read(rom);
+            var primaryMacroCommands = renderer.Inventory.Objects.Where(x =>
+                x.Id.Group == NativeRoomGroup.Overworld && x.Key.Variant == "primary" &&
+                x.Id.Value is >= 0xF5 and <= 0xFD).ToArray();
+            Console.WriteLine($"Native macro definitions={macros.Count}/9; primary commands={primaryMacroCommands.Length}/615");
+            if (macros.Count != 9 || primaryMacroCommands.Length != 615 ||
+                primaryMacroCommands.Any(x => !macros.Any(m => m.Id == x.Id.Value)))
+                return 1;
             var nominal = new Dictionary<(BackgroundContext,byte),bool>();
             var gaps = new Dictionary<GraphicsGap,int>();
             var contexts = new HashSet<BackgroundContext>();
