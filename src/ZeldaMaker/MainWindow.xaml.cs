@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     private GraphicDraftEditor? draft;
     private NativeFootprintEvidence? nativeEvidence;
     private VerifiedRom? sourceRom;
+    private string? sourcePath;
+    private OpenProjectFile? openedProject;
     private CgbFrame? originalFrame;
     private Placement? draggedPlacement;
     private Cell? grabbedCell;
@@ -35,48 +37,146 @@ public partial class MainWindow : Window
 
     public MainWindow() => InitializeComponent();
 
-    private void OpenRom_Click(object sender, RoutedEventArgs e)
+    private string? ChooseSource(string? previous=null)
+    {
+        var dialog=new OpenFileDialog
+        {
+            Title="Select original Link's Awakening DX US v1.2 ROM",
+            Filter="Game Boy ROM (*.gb;*.gbc)|*.gb;*.gbc|All files (*.*)|*.*",
+            CheckFileExists=true,Multiselect=false
+        };
+        // A project locator is a hint, not permission to access an arbitrary
+        // network/device path. The user explicitly selects the source again.
+        if(previous is not null) dialog.FileName=Path.GetFileName(previous);
+        return dialog.ShowDialog(this)==true?dialog.FileName:null;
+    }
+
+    private void OpenRom_Click(object sender,RoutedEventArgs e)
     {
         CancelDrag();
         if(!ConfirmDiscard()) return;
-        var dialog = new OpenFileDialog
-        {
-            Title = "Open original Link's Awakening DX US v1.2 ROM",
-            Filter = "Game Boy ROM (*.gb;*.gbc)|*.gb;*.gbc|All files (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-        if (dialog.ShowDialog(this) != true) return;
+        var path=ChooseSource();
+        if(path is null) return;
         try
         {
-            var rom=VerifiedRom.Open(dialog.FileName);
-            var next = new LadxOverworldRenderer(rom);
-            var candidate = next.RenderNativeRoom(0xA2, 0);
-            if (candidate.CompleteFrame() is null)
-                throw new InvalidDataException("Default room graphics are unresolved.");
-            var nextCatalog = new OverworldAssetCatalog(next);
-            var nextProject=new WorkspaceProject("Untitled project",rom.Sha256,
-                new ProjectState(new ProjectId(Guid.NewGuid())),NativeModelRules.RoomIdentity(0xA2,RoomEvidence.Primary));
-            renderer = next;
-            sourceRom=rom;
-            catalog = nextCatalog;
-            project=nextProject;
-            draft=new GraphicDraftEditor(nextProject.Session,ResolveDraftAppearance);
-            EditDraftInput.IsChecked=false;
-            EditDraftInput.IsEnabled=true;
-            UpdateProjectStatus();
-            Display(candidate);
-            RoomInput.Text = "A2";
-            PageInput.SelectedIndex = 0;
-            AlternateInput.IsChecked = false;
-            AlternateInput.IsEnabled = true;
-            PageInput.IsEnabled = ShowRoomButton.IsEnabled = true;
-            OverviewButton.IsEnabled=true;
-            UpdateNavigation();
+            var rom=VerifiedRom.Open(path);
+            var next=new WorkspaceProject("Untitled project",rom.Sha256,
+                new ProjectState(new ProjectId(Guid.NewGuid())),LinkAwakeningDxProfile.DefaultEditorRoom);
+            OpenSession(rom,path,next,0,3,false,null);
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { ErrorStatus.Text="Cannot start project: "+ex.Message; }
+    }
+
+    private void OpenProject_Click(object sender,RoutedEventArgs e)
+    {
+        CancelDrag();
+        if(!ConfirmDiscard()) return;
+        var dialog=new OpenFileDialog {Title="Open Zelda Maker project",Filter="Zelda Maker project (*.zmp)|*.zmp",
+            CheckFileExists=true,Multiselect=false};
+        if(dialog.ShowDialog(this)!=true) return;
+        try
         {
-            ErrorStatus.Text = "Cannot open the supported original ROM or resolve its graphics. Previous preview retained.";
+            var file=ProjectFileStore.Open(dialog.FileName);
+            var d=file.Document;
+            // Keep the existing verified snapshot when it matches exactly;
+            // otherwise the user chooses the original, including moved ROMs.
+            string? path=sourceRom?.Sha256==d.SourceIdentity?sourcePath:null;
+            VerifiedRom? rom=null;
+            if(path is not null)
+            {
+                try { rom=VerifiedRom.Open(path); }
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+                { path=null; }
+                if(rom?.Sha256!=d.SourceIdentity) { rom=null;path=null; }
+            }
+            if(rom is null)
+            {
+                path=ChooseSource(d.SourcePath);
+                if(path is null) return;
+                rom=VerifiedRom.Open(path);
+            }
+            if(rom.Sha256!=d.SourceIdentity) throw new InvalidDataException("Selected ROM does not match the project's exact source identity.");
+            var next=new WorkspaceProject(d.Name,d.SourceIdentity,ProjectDocumentCodec.Restore(d),
+                new RoomId(d.Room.Map,d.Room.Room,d.Room.Variant));
+            OpenSession(rom,path!,next,d.Page,d.Zoom,d.Grid,file);
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        { ErrorStatus.Text="Cannot open project: "+ex.Message; }
+    }
+
+    private void OpenSession(VerifiedRom rom,string path,WorkspaceProject next,int page,int zoom,bool grid,OpenProjectFile? file)
+    {
+        var nextRenderer=new LadxOverworldRenderer(rom);
+        var nextCatalog=new OverworldAssetCatalog(nextRenderer);
+        var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p)=>ResolveAppearance(nextCatalog,id,room,p));
+        nextDraft.ValidateRestoredState();
+        var room=next.Session.CurrentRoom;
+        bool alternate=room.Variant=="alternate-candidate";
+        var candidate=alternate?nextRenderer.RenderAlternateRoom(room.Room,page):nextRenderer.RenderNativeRoom(room.Room,page);
+        var baseFrame=candidate.CompleteFrame()??throw new InvalidDataException("Saved room graphics are unresolved.");
+        _=nextDraft.Compose(room,baseFrame,page);
+        _=NativeFootprintEvidence.Read(nextRenderer,new AssetRoomContext(room.Room,alternate));
+        renderer=nextRenderer;catalog=nextCatalog;sourceRom=rom;sourcePath=Path.GetFullPath(path);
+        project=next;draft=nextDraft;openedProject=file;
+        EditDraftInput.IsChecked=false;EditDraftInput.IsEnabled=true;
+        FootprintInput.IsChecked=false;
+        ZoomInput.SelectedIndex=zoom-1;
+        GridInput.IsChecked=grid;
+        Display(candidate,alternate);
+        RoomInput.Text=room.Room.ToString("X2",CultureInfo.InvariantCulture);
+        PageInput.SelectedIndex=page/0x40;
+        AlternateInput.IsChecked=alternate;
+        AlternateInput.IsEnabled=true;
+        PageInput.IsEnabled=ShowRoomButton.IsEnabled=true;
+        OverviewButton.IsEnabled=true;
+        SaveProjectButton.IsEnabled=SaveAsButton.IsEnabled=true;
+        UpdateNavigation();UpdateProjectStatus();
+    }
+
+    private void SaveProject_Click(object sender,RoutedEventArgs e) => TrySaveProject(false);
+    private void SaveAs_Click(object sender,RoutedEventArgs e) => TrySaveProject(true);
+
+    private bool TrySaveProject(bool saveAs)
+    {
+        if(project is null||sourcePath is null) return false;
+        CancelDrag();
+        try
+        {
+            var baseline=saveAs?null:openedProject;
+            string path;
+            if(baseline is null)
+            {
+                var dialog=new SaveFileDialog {Title="Save Zelda Maker project",Filter="Zelda Maker project (*.zmp)|*.zmp",
+                    DefaultExt=".zmp",AddExtension=true,OverwritePrompt=false,
+                    FileName=project.Name+".zmp"};
+                if(dialog.ShowDialog(this)!=true) return false;
+                path=dialog.FileName;
+            }
+            else path=baseline.Path;
+            string full=ProjectFileStore.SafePath(path);
+            string directory=Path.GetDirectoryName(full)!;
+            string app=Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+            string sourceDirectory=Path.GetDirectoryName(sourcePath)!;
+            if(string.Equals(directory,sourceDirectory,StringComparison.OrdinalIgnoreCase)||
+                string.Equals(directory,app,StringComparison.OrdinalIgnoreCase)||
+                directory.StartsWith(app+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a project directory separate from the source ROM and application.");
+            var doc=ProjectDocumentCodec.Capture(project,sourcePath,currentPage,scale,GridInput.IsChecked==true);
+            if(baseline is null) doc=doc with {Name=Path.GetFileNameWithoutExtension(full)};
+            var result=ProjectFileStore.Save(full,doc,baseline);
+            openedProject=result.File;
+            project.Rename(doc.Name);
+            project.MarkSaved();
+            UpdateProjectStatus();
+            ErrorStatus.Text=result.BackupPath is null?"Project saved.":"Project saved; previous version retained beside the project.";
+            return true;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            ErrorStatus.Text="Save failed; edits remain unsaved. "+ex.Message;
+            MessageBox.Show(this,ErrorStatus.Text,"Save project",MessageBoxButton.OK,MessageBoxImage.Warning);
+            return false;
         }
     }
 
@@ -525,15 +625,19 @@ public partial class MainWindow : Window
     private void UpdateProjectStatus()
     {
         if(project is null) { ProjectStatus.Text="No project session."; return; }
-        ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+" — in-memory visual draft; not saved";
+        ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+(openedProject is null?" — unsaved visual draft":" — local visual draft project");
         UndoDraft.IsEnabled=project.Session.CanUndo;
         RedoDraft.IsEnabled=project.Session.CanRedo;
         RemoveDraft.IsEnabled=project.HasEdits;
     }
 
-    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page)
+    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page) =>
+        catalog is null?null:ResolveAppearance(catalog,id,room,page);
+
+    private static DraftAppearance? ResolveAppearance(OverworldAssetCatalog catalog,AssetId id,RoomId room,int page)
     {
-        if(catalog is null || room.Map!="overworld") return null;
+        if(room.Map!="overworld" || (uint)room.Room>=256 || room.Variant is not ("primary" or "alternate-candidate"))
+            return null;
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==id);
         if(asset is null) return null;
         var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
@@ -592,9 +696,23 @@ public partial class MainWindow : Window
         FinishDraft(draft.Remove(project.Session.CurrentRoom,placement.Id));
     }
 
-    private bool ConfirmDiscard() => project?.HasEdits!=true ||
-        MessageBox.Show(this,"Discard unsaved project edits? Saving is not available in this development build.",
-            "Unsaved edits",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
+    private bool ConfirmDiscard()
+    {
+        if(project?.HasEdits!=true) return true;
+        var choice=MessageBox.Show(this,"Save changes before leaving this project? Yes = Save, No = Discard.",
+            "Unsaved edits",MessageBoxButton.YesNoCancel,MessageBoxImage.Warning);
+        return choice==MessageBoxResult.No || (choice==MessageBoxResult.Yes && TrySaveProject(false));
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if((Keyboard.Modifiers&ModifierKeys.Control)!=0&&e.Key==Key.S&&project is not null)
+        {
+            TrySaveProject((Keyboard.Modifiers&ModifierKeys.Shift)!=0);
+            e.Handled=true;
+        }
+        base.OnPreviewKeyDown(e);
+    }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {

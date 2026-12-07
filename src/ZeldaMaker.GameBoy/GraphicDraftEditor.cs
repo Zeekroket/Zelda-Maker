@@ -128,6 +128,25 @@ public sealed class GraphicDraftEditor
         return Change(previous,null);
     }
 
+    // Validate every imported placement against all supported explicit pages
+    // and reject conflicting footprints before publishing a restored session.
+    public void ValidateRestoredState()
+    {
+        foreach(var group in session.State.Placements.Values.GroupBy(p=>p.Room))
+            foreach(int page in new[]{0,0x40,0x80,0xC0})
+            {
+                var occupied=new HashSet<(int X,int Y)>();
+                foreach(var placement in group)
+                {
+                    var appearance=Appearance(placement.Asset,placement.Room,page);
+                    if(appearance is null||!AssetFootprint.Fits(appearance.Cells,placement.Anchor))
+                        throw new InvalidDataException("A saved draft placement has an unresolved or invalid graphic footprint.");
+                    foreach(var cell in Occupied(appearance,placement.Anchor))
+                        if(!occupied.Add(cell)) throw new InvalidDataException("Saved draft footprints overlap.");
+                }
+            }
+    }
+
     public CgbFrame Compose(RoomId room,CgbFrame original,int page)
     {
         if(original.Width!=160||original.Height!=128) throw new ArgumentException("Expected standard room.");
