@@ -90,6 +90,7 @@ Check("atomic-undo-redo", session.Undo() && ReferenceEquals(snapshot, session.St
 Check("original-snapshot-preserved", initial.Placements.Count == 1 && initial.Placements[b] == q);
 NativeReaderTests.Run(Check);
 NativeModelTests.Run(Check);
+CgbGraphicsTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)
