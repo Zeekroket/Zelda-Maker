@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Add in-memory visual draft placement/replacement, keyboard movement, removal and undo/redo of resolved contextual graphic candidates; native placement and output are not yet qualified.
+
 - Start an in-memory project session from a verified ROM and preview full candidate graphic footprints on the canvas.
 
 - Add an overworld room overview, adjacent-room navigation, optional canvas grid and keyboard cell inspection to the development workspace.

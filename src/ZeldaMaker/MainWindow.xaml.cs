@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private Cell? inspectionCell;
     private Cell? hoverCell;
     private WorkspaceProject? project;
+    private GraphicDraftEditor? draft;
+    private CgbFrame? originalFrame;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
@@ -51,6 +53,9 @@ public partial class MainWindow : Window
             renderer = next;
             catalog = nextCatalog;
             project=nextProject;
+            draft=new GraphicDraftEditor(nextProject.Session,ResolveDraftAppearance);
+            EditDraftInput.IsChecked=false;
+            EditDraftInput.IsEnabled=true;
             UpdateProjectStatus();
             Display(candidate);
             RoomInput.Text = "A2";
@@ -135,8 +140,11 @@ public partial class MainWindow : Window
             ErrorStatus.Text = $"Room {candidate.Slot:X2}: {candidate.UnresolvedCount}/320 unresolved subtiles. Previous preview retained.";
             return;
         }
-        Present(next, VisualTreeHelper.GetDpi(RoomImage), scale);
-        frame = next;
+        var room=NativeModelRules.RoomIdentity(candidate.Slot,alternate?RoomEvidence.AlternateCandidate:RoomEvidence.Primary);
+        var composed=draft?.Compose(room,next,candidate.FramePageOffset)??next;
+        Present(composed,VisualTreeHelper.GetDpi(RoomImage),scale);
+        originalFrame=next;
+        frame=composed;
         RoomStatus.Text = $"Room {candidate.Slot:X2} • tileset {candidate.Context.Tileset:X2} • animation {candidate.Context.Animation:X2} / page {candidate.FramePageOffset:X2}" +
             (candidate.UsesSpecialContext ? " • native room-07 context" : "") +
             (alternate ? " • alternate" : " • primary") +
@@ -145,12 +153,13 @@ public partial class MainWindow : Window
         CellStatus.Text = "Cell: —";
         currentContext = new AssetRoomContext(candidate.Slot,alternate);
         currentPage = candidate.FramePageOffset;
-        project?.Session.Navigate(NativeModelRules.RoomIdentity(candidate.Slot,alternate?RoomEvidence.AlternateCandidate:RoomEvidence.Primary));
+        project?.Session.Navigate(room);
         hoverCell=null;
         inspectionCell=null;
         UpdateInspection();
         RefreshCatalog();
         UpdateFootprint();
+        UpdateProjectStatus();
     }
 
     private void Present(CgbFrame source, DpiScale dpi, int factor)
@@ -218,7 +227,8 @@ public partial class MainWindow : Window
         RoomImage.Focus();
         inspectionCell=new Cell(x,y);
         UpdateInspection();
-        if(FootprintInput.IsChecked!=true) SelectInspection();
+        if(EditDraftInput.IsChecked==true) CommitDraftAt(inspectionCell);
+        else if(FootprintInput.IsChecked!=true) SelectInspection();
         UpdateFootprint();
         e.Handled=true;
     }
@@ -230,7 +240,7 @@ public partial class MainWindow : Window
         if(RoomImage is null || GridInput is null) return;
         RoomImage.SetInspection(GridInput.IsChecked==true,inspectionCell?.X,inspectionCell?.Y);
         if(inspectionCell is not Cell cell || catalog is null || currentContext is null) return;
-        var asset=catalog.OverlayAt(currentContext,cell.X,cell.Y);
+        var asset=InspectAsset(cell);
         CellStatus.Text=$"Cell: {cell.X}, {cell.Y} • {asset.Name}";
         AutomationProperties.SetHelpText(RoomImage,CellStatus.Text);
     }
@@ -238,6 +248,14 @@ public partial class MainWindow : Window
     private void RoomImage_KeyDown(object sender,KeyEventArgs e)
     {
         if(catalog is null || currentContext is null || frame is null) return;
+        if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
+        {
+            if(e.Key==Key.Z) { Undo_Click(sender,e);e.Handled=true; }
+            else if(e.Key==Key.Y) { Redo_Click(sender,e);e.Handled=true; }
+            else if(e.Key==Key.C) { SelectInspection();e.Handled=true; }
+            return;
+        }
+        if(e.Key==Key.Delete) { Remove_Click(sender,e);e.Handled=true;return; }
         if(e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape)) return;
         if(e.Key==Key.Escape)
         {
@@ -246,12 +264,24 @@ public partial class MainWindow : Window
             UpdateInspection();UpdateFootprint();e.Handled=true;return;
         }
         inspectionCell??=new Cell(0,0);
-        if(e.Key==Key.Enter) { if(FootprintInput.IsChecked!=true) SelectInspection(); }
+        if(e.Key==Key.Enter) { if(EditDraftInput.IsChecked==true) CommitDraftAt(inspectionCell);
+            else if(FootprintInput.IsChecked!=true) SelectInspection(); }
         else
         {
             var direction=e.Key switch { Key.Up=>CardinalDirection.North,Key.Down=>CardinalDirection.South,
                 Key.Left=>CardinalDirection.West,_=>CardinalDirection.East };
-            if(OverworldNavigation.TryMoveCell(inspectionCell,direction,out var next)) inspectionCell=next;
+            if((Keyboard.Modifiers&ModifierKeys.Shift)!=0 && draft is not null && project is not null)
+            {
+                var placement=draft.Hit(project.Session.CurrentRoom,inspectionCell,currentPage);
+                if(placement is not null && OverworldNavigation.TryMoveCell(placement.Anchor,direction,out var anchor))
+                {
+                    var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+                    if(result.Result==EditResult.Applied &&
+                        OverworldNavigation.TryMoveCell(inspectionCell,direction,out var moved)) inspectionCell=moved;
+                    FinishDraft(result);
+                }
+            }
+            else if(OverworldNavigation.TryMoveCell(inspectionCell,direction,out var next)) inspectionCell=next;
         }
         UpdateInspection();
         hoverCell=null;
@@ -383,11 +413,12 @@ public partial class MainWindow : Window
     private void UpdateFootprint()
     {
         if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null) return;
-        if(FootprintInput.IsChecked!=true || CatalogList.SelectedItem is not CatalogRow row ||
+        bool previewEnabled=FootprintInput.IsChecked==true || EditDraftInput?.IsChecked==true;
+        if(!previewEnabled || CatalogList.SelectedItem is not CatalogRow row ||
             (hoverCell??inspectionCell) is not Cell anchor)
         {
             RoomImage.SetFootprint(Array.Empty<FootprintCell>(),null,null,null,false);
-            FootprintStatus.Text=FootprintInput.IsChecked==true?"Choose an asset and a target cell.":"";
+            FootprintStatus.Text=previewEnabled?"Choose an asset and a target cell.":"";
             return;
         }
         var cells=AssetFootprint.Cells(row.Asset);
@@ -396,13 +427,75 @@ public partial class MainWindow : Window
         RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits);
         FootprintStatus.Text=cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
             !row.IsActiveContext?"Reference asset: current-room appearance unverified.":
-            "Graphic footprint fits; native placement and collision are not yet qualified. No edit committed.";
+            "Graphic footprint fits; visual draft only. Native placement and collision are not yet qualified.";
     }
 
     private void UpdateProjectStatus()
     {
         if(project is null) { ProjectStatus.Text="No project session."; return; }
-        ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+" — in-memory session; not saved";
+        ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+" — in-memory visual draft; not saved";
+        UndoDraft.IsEnabled=project.Session.CanUndo;
+        RedoDraft.IsEnabled=project.Session.CanRedo;
+        RemoveDraft.IsEnabled=project.HasEdits;
+    }
+
+    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page)
+    {
+        if(catalog is null || room.Map!="overworld") return null;
+        var asset=catalog.Assets.SingleOrDefault(a=>a.Id==id);
+        if(asset is null) return null;
+        var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
+        var candidate=catalog.Preview(asset,context,page);
+        return candidate.Frame is null?null:new DraftAppearance(AssetFootprint.Cells(asset),candidate.Frame);
+    }
+
+    private OverworldAssetDefinition InspectAsset(Cell cell)
+    {
+        var placement=project is null?null:draft?.Hit(project.Session.CurrentRoom,cell,currentPage);
+        return placement is not null
+            ? catalog!.Assets.Single(a=>a.Id==placement.Asset)
+            : catalog!.OverlayAt(currentContext!,cell.X,cell.Y);
+    }
+
+    private void CommitDraftAt(Cell anchor)
+    {
+        if(draft is null || project is null || CatalogList.SelectedItem is not CatalogRow row)
+        { ErrorStatus.Text="Select a contextual graphic candidate first.";return; }
+        FinishDraft(draft.Place(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage));
+    }
+
+    private void FinishDraft(DraftOperation result)
+    {
+        ErrorStatus.Text=result.Message;
+        if(result.Result==EditResult.Applied) RefreshDraftFrame();
+    }
+
+    private void RefreshDraftFrame()
+    {
+        if(draft is null || project is null || originalFrame is null) return;
+        frame=draft.Compose(project.Session.CurrentRoom,originalFrame,currentPage);
+        Present(frame,VisualTreeHelper.GetDpi(RoomImage),scale);
+        UpdateInspection();
+        UpdateProjectStatus();
+        UpdateFootprint();
+    }
+
+    private void Undo_Click(object sender,RoutedEventArgs e)
+    {
+        if(project?.Session.Undo()==true) { RefreshDraftFrame();ErrorStatus.Text="Draft change undone."; }
+    }
+
+    private void Redo_Click(object sender,RoutedEventArgs e)
+    {
+        if(project?.Session.Redo()==true) { RefreshDraftFrame();ErrorStatus.Text="Draft change restored."; }
+    }
+
+    private void Remove_Click(object sender,RoutedEventArgs e)
+    {
+        if(project is null || draft is null || inspectionCell is not Cell cell) return;
+        var placement=draft.Hit(project.Session.CurrentRoom,cell,currentPage);
+        if(placement is null) { ErrorStatus.Text="Only draft placements can be removed.";return; }
+        FinishDraft(draft.Remove(project.Session.CurrentRoom,placement.Id));
     }
 
     private bool ConfirmDiscard() => project?.HasEdits!=true ||
