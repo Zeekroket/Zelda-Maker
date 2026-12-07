@@ -95,6 +95,7 @@ CgbGraphicsTests.Run(Check);
 LadxGraphicsTests.Run(Check);
 NativeMacroTests.Run(Check);
 NativeAlternateTests.Run(Check);
+OverworldAssetCatalogTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)
