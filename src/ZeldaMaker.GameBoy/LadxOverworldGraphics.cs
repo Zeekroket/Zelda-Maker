@@ -25,7 +25,7 @@ public sealed record LadxRoomGraphicsCandidate(int Slot, BackgroundContext Conte
 }
 
 public sealed record LadxMetatileGraphicsCandidate(byte Metatile, BackgroundContext Context,
-    int FramePageOffset, IReadOnlyList<LadxSubtileCandidate> Subtiles)
+    int FramePageOffset, IReadOnlyList<LadxSubtileCandidate> Subtiles, byte? InheritedTileset = null)
 {
     public int UnresolvedCount => Subtiles.Count(x => x.Gap != GraphicsGap.None);
     public CgbFrame? CompleteFrame()
@@ -71,7 +71,7 @@ public sealed class LadxOverworldRenderer
     }
 
     public LadxMetatileGraphicsCandidate RenderMetatile(int slot, byte metatile,
-        int framePageOffset, bool alternate = false)
+        int framePageOffset, bool alternate = false, byte? inheritedTileset = null)
     {
         if ((uint)slot >= 256) throw new ArgumentOutOfRangeException(nameof(slot));
         var room = alternate
@@ -79,7 +79,10 @@ public sealed class LadxOverworldRenderer
                 ?? throw new ArgumentException("No native alternate overworld room.")).Room
             : Inventory.Overworld[slot];
         var context = room.SpecialRoomContextCandidate ?? room.Context;
-        return graphics.RenderMetatile(context, metatile, framePageOffset);
+        if (inheritedTileset is byte previous && !Inventory.Overworld.Any(x =>
+            (x.SpecialRoomContextCandidate ?? x.Context).Tileset == previous && previous != 0x0F))
+            throw new ArgumentException("Inherited tileset is not an observed native overworld upload.");
+        return graphics.RenderMetatile(context, metatile, framePageOffset, inheritedTileset);
     }
 
     public LadxRoomGraphicsCandidate RenderRoom(int slot, int framePageOffset,
@@ -170,28 +173,32 @@ public sealed class LadxGraphicsReader
     }
 
     public LadxMetatileGraphicsCandidate RenderMetatile(BackgroundContext context,
-        byte metatile,int framePageOffset)
+        byte metatile,int framePageOffset,byte? inheritedTileset = null)
     {
-        var prepared = Prepare(context,framePageOffset);
+        var prepared = Prepare(context,framePageOffset,inheritedTileset);
         var subtiles = new LadxSubtileCandidate[4];
         for (int part=0;part<4;part++)
             subtiles[part] = RenderPart(prepared,context,metatile,part,part%2,part/2);
-        return new(metatile,context,framePageOffset,Array.AsReadOnly(subtiles));
+        return new(metatile,context,framePageOffset,Array.AsReadOnly(subtiles),inheritedTileset);
     }
 
     private sealed record Prepared(byte[] Bank0,byte[] Bank1,NativeAddress?[] Sources,
         byte[] Palette,byte[] Attributes);
 
-    private Prepared Prepare(BackgroundContext context,int framePageOffset)
+    private Prepared Prepare(BackgroundContext context,int framePageOffset,byte? inheritedTileset = null)
     {
         if (framePageOffset is not (0 or 0x40 or 0x80 or 0xC0))
             throw new ArgumentOutOfRangeException(nameof(framePageOffset));
         var bank0 = (byte[])common.Clone();
         var sources = (NativeAddress?[])commonSources.Clone();
         var bank1 = new byte[CgbGraphics.VramBankSize];
-        if (context.Tileset != 0x0F)
+        if (inheritedTileset is byte previous &&
+            (context.Tileset != 0x0F || previous == 0x0F || previous > 0x3E))
+            throw new ArgumentException("Expected an explicit previous tileset for a keep-previous context.");
+        byte effectiveTileset = inheritedTileset ?? context.Tileset;
+        if (effectiveTileset != 0x0F)
         {
-            int offset = context.Tileset * 0x100;
+            int offset = effectiveTileset * 0x100;
             Upload(0x2F, offset, 0x200, bank0, sources, 0x1000);
         }
         // This is an explicit graphics page offset, not a game-frame clock.

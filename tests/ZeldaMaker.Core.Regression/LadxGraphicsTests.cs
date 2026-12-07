@@ -51,11 +51,12 @@ internal static class LadxGraphicsTests
             result.UnresolvedCount == 0 && result.CompleteFrame()?.Width == 160 &&
             result.CompleteFrame()?.At(0,0).ColorWord == 0x1F);
         var metatile = reader.RenderMetatile(context,0,0);
-        check("ladx-graphics-metatile-context", metatile.UnresolvedCount == 0 &&
-            metatile.CompleteFrame()?.Width == 16 &&
-            metatile.CompleteFrame()?.Height == 16 &&
-            Enumerable.Range(0,256).All(i => metatile.CompleteFrame()!.At(i%16,i/16) ==
-                result.CompleteFrame()!.At(i%16,i/16)));
+        var metatileFrame = metatile.CompleteFrame();
+        var roomFrame = result.CompleteFrame();
+        check("ladx-graphics-metatile-context", metatileFrame is not null &&
+            roomFrame is not null && metatileFrame.Width == 16 && metatileFrame.Height == 16 &&
+            Enumerable.Range(0,256).All(i => metatileFrame.At(i%16,i/16) ==
+                roomFrame.At(i%16,i/16)));
         var phase = reader.Render(room, 0x40);
         check("ladx-graphics-frame-page", phase.Subtiles[21].Source == new NativeAddress(0x2C, 0x3040) &&
             phase.Subtiles[21].Frame?.At(0,0).ColorWord == 0x03E0 &&
@@ -92,6 +93,18 @@ internal static class LadxGraphicsTests
         check("ladx-graphics-keep-previous", inherited.UnresolvedCount == 80 &&
             inherited.Subtiles[0].Gap == GraphicsGap.PreviousTilesetRequired &&
             inherited.Subtiles[0].Frame is null && inherited.CompleteFrame() is null);
+        var keep = context with { Tileset = 0x0F };
+        var withoutPrevious = reader.RenderMetatile(keep,0,0);
+        var withPrevious = reader.RenderMetatile(keep,0,0,3);
+        check("ladx-graphics-explicit-inherited-tileset",
+            withoutPrevious.UnresolvedCount == 1 && withoutPrevious.InheritedTileset is null &&
+            withPrevious.UnresolvedCount == 0 && withPrevious.Context == keep &&
+            withPrevious.InheritedTileset == 3 &&
+            withPrevious.Subtiles[0].Source == new NativeAddress(0x2F,0x300) &&
+            withPrevious.CompleteFrame()?.At(0,0).ColorIndex == 2 &&
+            Reject(() => reader.RenderMetatile(context,0,0,3)) &&
+            Reject(() => reader.RenderMetatile(keep,0,0,0x0F)) &&
+            Reject(() => reader.RenderMetatile(keep,0,0,0x3F)));
         var complex = reader.Render(room with { Context = context with { Animation = 1 } }, 0);
         check("ladx-graphics-unresolved-animation", complex.UnresolvedCount == 80 &&
             complex.Subtiles[21].Gap == GraphicsGap.AnimationNotResolved &&
@@ -178,11 +191,24 @@ internal static class LadxGraphicsTests
                 x.Id.Group == NativeRoomGroup.Overworld && x.Id.Value is >= 0xF5 and <= 0xFD))
                 foreach (var id in macros.Single(m=>m.Id==binding.Id.Value).Cells.SelectMany(c=>c.MetatileCandidates))
                     macroPairs.Add((binding.Key.Slot,binding.Key.Variant!="primary",id));
-            int macroResolved = 0;
+            int macroResolved = 0, inheritedRequired = 0, inheritedResolved = 0;
+            var uploads = renderer.Inventory.Overworld
+                .Select(x=>(x.SpecialRoomContextCandidate ?? x.Context).Tileset)
+                .Where(x=>x!=0x0F).Distinct().Order().ToArray();
             foreach (var pair in macroPairs)
-                if (renderer.RenderMetatile(pair.Slot,pair.Id,0,pair.Alternate).UnresolvedCount==0)
-                    macroResolved++;
-            Console.WriteLine($"Macro room/variant/metatile candidates={macroResolved}/{macroPairs.Count}");
+            {
+                var candidate = renderer.RenderMetatile(pair.Slot,pair.Id,0,pair.Alternate);
+                if (candidate.UnresolvedCount==0) { macroResolved++; continue; }
+                if (!candidate.Subtiles.Where(x=>x.Gap!=GraphicsGap.None)
+                    .All(x=>x.Gap==GraphicsGap.PreviousTilesetRequired)) continue;
+                inheritedRequired++;
+                // Explicit prior-upload alternatives establish graphics
+                // availability, not that every predecessor is reachable.
+                if (uploads.Length!=0 && uploads.All(previous=>renderer.RenderMetatile(
+                    pair.Slot,pair.Id,0,pair.Alternate,previous).UnresolvedCount==0))
+                    inheritedResolved++;
+            }
+            Console.WriteLine($"Macro room/variant/metatile candidates={macroResolved}/{macroPairs.Count}; inherited required={inheritedRequired}; resolved with explicit previous upload alternatives={inheritedResolved}/{inheritedRequired}; upload alternatives={uploads.Length}");
             var special = renderer.RenderRoom(7,0,true);
             Console.WriteLine($"Room-07 special candidate: resolved subtiles={320-special.UnresolvedCount}/320");
             var a2 = renderer.RenderRoom(0xA2,0);
@@ -193,9 +219,9 @@ internal static class LadxGraphicsTests
                 complete != 256 || partial != 0 || total != 81920 || resolved != 81920 ||
                 nominal.Count(x=>x.Value) != 2598 || !warpPagesComplete || a2.UnresolvedCount != 0 || special.UnresolvedCount != 0 ||
                 alternates.Count != 6 || alternateCells != 480 || alternateResolved != 1920 ||
-                macroResolved != macroPairs.Count)
+                macroResolved + inheritedRequired != macroPairs.Count || inheritedResolved != inheritedRequired)
                 return 1;
-            Console.WriteLine("PASS_LOCAL_GRAPHICS_DIAGNOSTIC (all nominal page-zero candidates and CE pages resolved; runtime authenticity not established)");
+            Console.WriteLine("PASS_LOCAL_GRAPHICS_DIAGNOSTIC (nominal/alternate overlays, CE pages and conditional macro graphics resolved; explicit prior-upload alternatives are not reachability proof)");
             return 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)
