@@ -101,6 +101,7 @@ WorkspaceProjectTests.Run(Check);
 GraphicDraftEditorTests.Run(Check);
 NativeFootprintEvidenceTests.Run(Check);
 ProjectDocumentTests.Run(Check);
+NativeRomBuildTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)

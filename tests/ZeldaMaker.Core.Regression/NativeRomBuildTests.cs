@@ -1,0 +1,44 @@
+using ZeldaMaker.Core;
+using ZeldaMaker.GameBoy;
+
+internal static class NativeRomBuildTests
+{
+    public static void Run(Action<string,bool> check)
+    {
+        var original=new byte[VerifiedRom.Size];
+        original[0x14E]=0x12;original[0x14F]=0x34;
+        var empty=NativeRomBuild.Apply(original,Array.Empty<NativeByteEdit>(),0);
+        check("native-build-noop",empty.Rom.SequenceEqual(original)&&empty.Ips.SequenceEqual("PATCHEOF"u8.ToArray())&&empty.ChangedBytes==0);
+        var changes=new[]{new NativeByteEdit(0x4000,0,9),new NativeByteEdit(0x8000,0,9)};
+        var result=NativeRomBuild.Apply(original,changes,1);
+        var again=NativeRomBuild.Apply(original,changes.Reverse(),1);
+        check("native-build-deterministic",result.Rom.SequenceEqual(again.Rom)&&result.Ips.SequenceEqual(again.Ips)&&
+            result.Rom[0x4000]==9&&result.Rom[0x8000]==9&&result.Rom[0x14E]==0&&result.Rom[0x14F]==18&&
+            NativeRomBuild.GlobalChecksum(result.Rom)==18&&NativeIps.Apply(original,result.Ips).SequenceEqual(result.Rom)&&
+            original[0x14E]==0x12&&original[0x4000]==0&&
+            Enumerable.Range(0,original.Length).All(i=>i is 0x14E or 0x14F or 0x4000 or 0x8000||original[i]==result.Rom[i]));
+        bool Reject(Action action)
+        { try {action();return false;}catch(InvalidDataException){return true;} }
+        check("native-build-rejection",Reject(()=>NativeRomBuild.Apply(original,new[]{new NativeByteEdit(0x4000,1,2)},1))&&
+            Reject(()=>NativeRomBuild.Apply(original,new[]{changes[0],changes[0]},2))&&
+            Reject(()=>NativeRomBuild.Apply(original,new[]{new NativeByteEdit(0x14E,0x12,2)},1))&&
+            Reject(()=>NativeIps.Apply(original,result.Ips[..^1])));
+        var context=new BackgroundContext(2,3,0,0x23,0x4000);
+        var cells=new byte[80];cells[11]=4;cells[12]=9;
+        var overlay=new NativeOverworld(6,new(0x26,0,80),cells,context,null);
+        var commands=new[]{new NativeCommand(0x102,NativeCommandKind.Object,0x11,4,0,0,0,2),
+            new NativeCommand(0x104,NativeCommandKind.Object,0x12,9,0,0,0,2)};
+        var room=new NativeRoomRecord(6,new RoomId("overworld",6,"primary"),NativeRoomGroup.Overworld,
+            RoomEvidence.Primary,new(new(9,12),9,0x4100),new(9,0x100,0x107,3,0,commands),null);
+        var bindings=commands.Select((c,i)=>new NativeObjectBinding(new(NativeDomain.Object,6,"primary",i),
+            new(NativeRoomGroup.Overworld,c.Operand1),c)).ToArray();
+        var evidence=NativeFootprintEvidence.Analyze(cells,bindings,Array.Empty<NativeOverworldMacro>());
+        var plan=NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,Array.Empty<NativeEntity>());
+        check("native-cell-plan",plan==new NativeCellPlan(9*0x4000+0x103,0x26*0x4000+11,4,9)&&
+            NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),4,_=>0,true,Array.Empty<NativeEntity>()) is null);
+        check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
+            Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
+            Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&
+            Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),0xE2,_=>0,true,Array.Empty<NativeEntity>())));
+    }
+}
