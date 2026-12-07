@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             PageInput.SelectedIndex = 0;
             PageInput.IsEnabled = ShowRoomButton.IsEnabled = true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             ErrorStatus.Text = "Cannot open the supported original ROM or resolve its graphics. Previous preview retained.";
         }
@@ -59,7 +59,7 @@ public partial class MainWindow : Window
         {
             Display(renderer.RenderNativeRoom(slot, PageInput.SelectedIndex * 0x40));
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or InvalidOperationException)
         {
             ErrorStatus.Text = "Cannot resolve the selected room or graphics page. Previous preview retained.";
         }
