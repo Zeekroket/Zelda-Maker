@@ -38,6 +38,11 @@ public sealed class LadxOverworldRenderer
         graphics = new LadxGraphicsReader(rom.Reader);
     }
 
+    // Native overworld selection is the verified room-07 loader exception;
+    // RenderRoom retains explicit nominal/structural comparison access.
+    public LadxRoomGraphicsCandidate RenderNativeRoom(int slot, int framePageOffset) =>
+        RenderRoom(slot, framePageOffset, useSpecialContext: slot == 0x07);
+
     public LadxRoomGraphicsCandidate RenderRoom(int slot, int framePageOffset,
         bool useSpecialContext = false)
     {
