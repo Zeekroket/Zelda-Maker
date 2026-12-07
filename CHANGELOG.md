@@ -2,6 +2,10 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Start an in-memory project session from a verified ROM and preview full candidate graphic footprints on the canvas.
+
+- Add an overworld room overview, adjacent-room navigation, optional canvas grid and keyboard cell inspection to the development workspace.
+
 - Add a searchable read-only visual asset catalog with room/category filtering, contextual previews, native identities and explicit unresolved placement/graphics limitations.
 
 - Add a read-only overworld graphics preview for the verified original US v1.2 ROM, with room and animation-page selection, native room-07 tileset selection and integer physical-pixel zoom. No project editing or ROM output yet.
