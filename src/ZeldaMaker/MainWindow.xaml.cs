@@ -64,7 +64,7 @@ public partial class MainWindow : Window
                 new ProjectState(new ProjectId(Guid.NewGuid())),LinkAwakeningDxProfile.DefaultEditorRoom);
             OpenSession(rom,path,next,0,3,false,null);
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { ErrorStatus.Text="Cannot start project: "+ex.Message; }
     }
 
@@ -86,7 +86,7 @@ public partial class MainWindow : Window
             if(path is not null)
             {
                 try { rom=VerifiedRom.Open(path); }
-                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+                catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
                 { path=null; }
                 if(rom?.Sha256!=d.SourceIdentity) { rom=null;path=null; }
             }
@@ -101,7 +101,7 @@ public partial class MainWindow : Window
                 new RoomId(d.Room.Map,d.Room.Room,d.Room.Variant));
             OpenSession(rom,path!,next,d.Page,d.Zoom,d.Grid,file);
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { ErrorStatus.Text="Cannot open project: "+ex.Message; }
     }
 
@@ -172,7 +172,7 @@ public partial class MainWindow : Window
             ErrorStatus.Text=result.BackupPath is null?"Project saved.":"Project saved; previous version retained beside the project.";
             return true;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             ErrorStatus.Text="Save failed; edits remain unsaved. "+ex.Message;
             MessageBox.Show(this,ErrorStatus.Text,"Save project",MessageBoxButton.OK,MessageBoxImage.Warning);
