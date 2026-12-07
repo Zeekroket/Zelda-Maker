@@ -72,7 +72,9 @@ public sealed class OverworldAssetCatalog
             entries.Add(new(new AssetId($"ladx-us-v1.2/overworld/{(macro is null ? "object" : "macro")}/{group.Key:X2}"),
                 name,kind,category,group.Key,Contexts(group.Select(x=>new AssetRoomContext(
                     x.Key.Slot,x.Key.Variant!="primary"))),macro,
-                macro is null ? "Native command appearance and placement binding not yet reconciled." :
+                macro is null ? (matches.Count == 0
+                    ? "Native command appearance and placement binding not yet reconciled."
+                    : "Authored overlay match in observed contexts; native ownership, collision and placement not yet verified.") :
                     "Native graphic footprint; collision, boundaries, dependencies and placement not yet verified.",matches));
         }
         // Keep a definition even if it is not observed in the supplied room streams.
@@ -117,6 +119,29 @@ public sealed class OverworldAssetCatalog
             (term.Length==0 || a.Name.Contains(term,StringComparison.OrdinalIgnoreCase) ||
                 a.Id.Value.Contains(term,StringComparison.OrdinalIgnoreCase)))
             .ToList().AsReadOnly();
+    }
+
+    // Prefer the active room. Otherwise expose a deterministic observed
+    // reference, never present its artwork as available in the active room.
+    public static AssetRoomContext? ReferenceContext(OverworldAssetDefinition asset, AssetRoomContext active)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        var contexts = asset.Kind == OverworldAssetKind.NativeObject
+            ? asset.MatchingOverlayContexts ?? Array.Empty<AssetRoomContext>()
+            : asset.ObservedContexts;
+        return contexts.Contains(active) ? active : contexts.OrderBy(x=>x.Slot)
+            .ThenBy(x=>x.Alternate).FirstOrDefault();
+    }
+
+    public OverworldAssetDefinition OverlayAt(AssetRoomContext room, int x, int y)
+    {
+        if ((uint)room.Slot >= 256 || (uint)x >= 10 || (uint)y >= 8)
+            throw new ArgumentOutOfRangeException(nameof(room),"Outside native room bounds.");
+        var overlay = room.Alternate
+            ? (renderer.AlternateRooms.SingleOrDefault(a=>a.Room.Slot==room.Slot)
+                ?? throw new ArgumentException("No native alternate room.")).Room.Overlay
+            : renderer.Inventory.Overworld[room.Slot].Overlay;
+        return Assets.Single(a=>a.Kind==OverworldAssetKind.OverlayTile && a.NativeId==overlay[y*10+x]);
     }
 
     public OverworldAssetPreview Preview(OverworldAssetDefinition asset, AssetRoomContext room, int page,

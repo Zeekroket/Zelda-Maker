@@ -79,6 +79,7 @@
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Text="{Binding Name}" TextWrapping="Wrap" MaxWidth="154"/>
                   <TextBlock Text="{Binding Kind}" FontSize="11"/>
+                  <TextBlock Text="{Binding ContextLabel}" FontSize="11" TextWrapping="Wrap" MaxWidth="154"/>
                 </StackPanel>
               </StackPanel>
             </DataTemplate>
@@ -90,7 +91,8 @@
         <local:PhysicalPixelImage x:Name="RoomImage" SnapsToDevicePixels="False" HorizontalAlignment="Left" VerticalAlignment="Top"
           Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor"
           AutomationProperties.Name="Read-only overworld room graphics"
-          MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"/>
+          MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"
+          MouseLeftButtonDown="RoomImage_SelectCell"/>
       </ScrollViewer>
       </Border>
       <ScrollViewer Grid.Column="2" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
@@ -100,6 +102,8 @@
           <Image x:Name="AssetPreview" Width="192" Height="160" Stretch="Uniform"
             HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="NearestNeighbor"
             AutomationProperties.Name="Selected asset graphic"/>
+          <Button x:Name="GoToAssetRoom" Content="Open reference room" IsEnabled="False"
+            Click="GoToAssetRoom_Click" Margin="0,6,0,6"/>
           <TextBlock x:Name="AssetDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="AssetLimitations" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>

@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private OverworldAssetCatalog? catalog;
     private AssetRoomContext? currentContext;
     private int currentPage;
+    private bool updatingCatalog;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
@@ -143,18 +144,42 @@ public partial class MainWindow : Window
     }
 
     private void RoomImage_MouseLeave(object sender, MouseEventArgs e) => CellStatus.Text = "Cell: —";
+
+    private void RoomImage_SelectCell(object sender, MouseButtonEventArgs e)
+    {
+        if (catalog is null || currentContext is null || frame is null) return;
+        var point=e.GetPosition(RoomImage);
+        var dpi=VisualTreeHelper.GetDpi(RoomImage);
+        if (!CgbGraphics.TryMapRoomCell((int)Math.Floor(point.X*dpi.DpiScaleX),
+            (int)Math.Floor(point.Y*dpi.DpiScaleY),scale,out int x,out int y)) return;
+        var asset=catalog.OverlayAt(currentContext,x,y);
+        updatingCatalog=true;
+        try
+        {
+            CatalogSearch.Clear();
+            CatalogCategory.SelectedIndex=0;
+        }
+        finally { updatingCatalog=false; }
+        RefreshCatalog();
+        CatalogList.SelectedItem=((IEnumerable<CatalogRow>)CatalogList.ItemsSource)
+            .FirstOrDefault(row=>row.Asset.Id==asset.Id);
+        CatalogList.ScrollIntoView(CatalogList.SelectedItem);
+        CellStatus.Text=$"Cell: {x}, {y} • {asset.Name}";
+        e.Handled=true;
+    }
     private sealed record CatalogRow(OverworldAssetDefinition Asset, BitmapSource? Thumbnail,
-        string Explanation)
+        string Explanation, AssetRoomContext? Reference, bool IsActiveContext)
     {
         public string Name => Asset.Name;
         public string Kind => Asset.Kind.ToString();
+        public string ContextLabel => Reference is null ? "Graphic unresolved" : IsActiveContext ? "Current room" : $"Reference {Reference.Slot:X2}"+(Reference.Alternate ? " alt" : "");
     }
 
     private void CatalogFilter_Changed(object sender, RoutedEventArgs e) => RefreshCatalog();
 
     private void RefreshCatalog()
     {
-        if (catalog is null || currentContext is null || CatalogList is null ||
+        if (updatingCatalog || catalog is null || currentContext is null || CatalogList is null ||
             CatalogSearch is null || CatalogCategory is null || CatalogLocalOnly is null) return;
         var selected = (CatalogList.SelectedItem as CatalogRow)?.Asset.Id;
         OverworldAssetCategory? category = CatalogCategory.SelectedIndex switch
@@ -170,14 +195,23 @@ public partial class MainWindow : Window
         var rows = new List<CatalogRow>();
         foreach(var asset in assets)
         {
+            var reference=OverworldAssetCatalog.ReferenceContext(asset,currentContext);
+            bool active=reference==currentContext;
             try
             {
-                var preview = catalog.Preview(asset,currentContext,currentPage);
-                rows.Add(new(asset,preview.Frame is null ? null : ToThumbnail(preview.Frame),preview.Explanation));
+                if(reference is null)
+                {
+                    rows.Add(new(asset,null,"No resolved observed graphic binding.",null,false));
+                    continue;
+                }
+                var preview = catalog.Preview(asset,reference,active?currentPage:0);
+                rows.Add(new(asset,preview.Frame is null ? null : ToThumbnail(preview.Frame),
+                    (active ? "" : "Reference artwork only; not verified in the current room. ")+preview.Explanation,
+                    reference,active));
             }
             catch(Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
             {
-                rows.Add(new(asset,null,"Graphic unavailable in this context."));
+                rows.Add(new(asset,null,"Graphic unavailable in this context.",reference,active));
             }
         }
         CatalogList.ItemsSource=rows;
@@ -209,6 +243,7 @@ public partial class MainWindow : Window
         AssetPreview.Source=null;
         AssetDetails.Text="";
         AssetLimitations.Text="";
+        GoToAssetRoom.IsEnabled=false;
     }
 
     private void CatalogSelection_Changed(object sender, SelectionChangedEventArgs e)
@@ -217,10 +252,21 @@ public partial class MainWindow : Window
         if(CatalogList.SelectedItem is not CatalogRow row) { ClearAssetDetails(); return; }
         var asset=row.Asset;
         AssetName.Text=asset.Name;
+        GoToAssetRoom.IsEnabled=row.Reference is not null && !row.IsActiveContext;
         AssetPreview.Source=row.Thumbnail;
         AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
             (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
         AssetLimitations.Text=asset.PlacementLimitation+$"\n\nNative ID: {asset.NativeId:X2}\n{asset.Id.Value}";
+    }
+
+    private void GoToAssetRoom_Click(object sender,RoutedEventArgs e)
+    {
+        if (CatalogList.SelectedItem is not CatalogRow row || row.Reference is not AssetRoomContext reference)
+            return;
+        RoomInput.Text=reference.Slot.ToString("X2",CultureInfo.InvariantCulture);
+        AlternateInput.IsChecked=reference.Alternate;
+        PageInput.SelectedIndex=0;
+        ShowRoom_Click(sender,e);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

@@ -28,6 +28,12 @@ internal static class OverworldAssetCatalogTests
             OverworldAssetCatalog.Filter(assets,"grass",OverworldAssetCategory.Terrain,new(6,false)).Count==2 &&
             OverworldAssetCatalog.Filter(assets,null,null,null).Count==4 &&
             OverworldAssetCatalog.Filter(assets,null,null,new(6,true)).Count==2);
+        var grass=assets.Single(a=>a.Kind==OverworldAssetKind.OverlayTile&&a.NativeId==4);
+        var tree=assets.Single(a=>a.Kind==OverworldAssetKind.Macro);
+        check("catalog-reference-context",OverworldAssetCatalog.ReferenceContext(grass,new(6,false))==new AssetRoomContext(6,false) &&
+            OverworldAssetCatalog.ReferenceContext(grass,new(6,true))==new AssetRoomContext(6,false) &&
+            OverworldAssetCatalog.ReferenceContext(tree,new(6,false))==new AssetRoomContext(6,true) &&
+            OverworldAssetCatalog.ReferenceContext(tree with {ObservedContexts=Array.Empty<AssetRoomContext>()},new(6,false)) is null);
         check("catalog-authored-overlay-match",OverworldAssetCatalog.MatchesAuthoredOverlay(command,4,room.Overlay) &&
             !OverworldAssetCatalog.MatchesAuthoredOverlay(command,4,alt.Room.Overlay) &&
             OverworldAssetCatalog.MatchesAuthoredOverlay(command with {Kind=NativeCommandKind.HorizontalRun,Opcode=0x83,Operand1=0x07,Operand2=4},4,room.Overlay) &&
