@@ -7,6 +7,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using ZeldaMaker.GameBoy;
+using ZeldaMaker.Core;
+using System.Windows.Automation;
 
 namespace ZeldaMaker;
 
@@ -18,6 +20,7 @@ public partial class MainWindow : Window
     private AssetRoomContext? currentContext;
     private int currentPage;
     private bool updatingCatalog;
+    private Cell? inspectionCell;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
@@ -47,6 +50,8 @@ public partial class MainWindow : Window
             AlternateInput.IsChecked = false;
             AlternateInput.IsEnabled = true;
             PageInput.IsEnabled = ShowRoomButton.IsEnabled = true;
+            OverviewButton.IsEnabled=true;
+            UpdateNavigation();
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
@@ -63,17 +68,55 @@ public partial class MainWindow : Window
             ErrorStatus.Text = "Enter a two-digit hexadecimal room (00–FF).";
             return;
         }
+        NavigateTo(slot,AlternateInput.IsChecked==true,PageInput.SelectedIndex*0x40);
+    }
+
+    private void NavigateTo(int slot,bool alternate,int page)
+    {
+        if(renderer is null) return;
         try
         {
-            bool alternate=AlternateInput.IsChecked==true;
-            var next=alternate ? renderer.RenderAlternateRoom(slot,PageInput.SelectedIndex*0x40)
-                : renderer.RenderNativeRoom(slot,PageInput.SelectedIndex*0x40);
+            var next=alternate ? renderer.RenderAlternateRoom(slot,page) : renderer.RenderNativeRoom(slot,page);
+            if(next.UnresolvedCount!=0)
+            {
+                ErrorStatus.Text=$"Room {slot:X2}: {next.UnresolvedCount}/320 unresolved subtiles. Previous preview retained.";
+                return;
+            }
             Display(next,alternate);
+            RoomInput.Text=slot.ToString("X2",CultureInfo.InvariantCulture);
+            AlternateInput.IsChecked=alternate;
+            PageInput.SelectedIndex=page/0x40;
+            UpdateNavigation();
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or InvalidOperationException)
         {
-            ErrorStatus.Text = "Cannot resolve the selected room or graphics page. Previous preview retained.";
+            ErrorStatus.Text="Cannot resolve the selected room or graphics page. Previous preview retained.";
         }
+    }
+
+    private void UpdateNavigation()
+    {
+        if(currentContext is null) return;
+        NorthButton.IsEnabled=OverworldNavigation.TryAdjacent(currentContext.Slot,CardinalDirection.North,out _);
+        SouthButton.IsEnabled=OverworldNavigation.TryAdjacent(currentContext.Slot,CardinalDirection.South,out _);
+        WestButton.IsEnabled=OverworldNavigation.TryAdjacent(currentContext.Slot,CardinalDirection.West,out _);
+        EastButton.IsEnabled=OverworldNavigation.TryAdjacent(currentContext.Slot,CardinalDirection.East,out _);
+    }
+
+    private void Adjacent_Click(object sender,RoutedEventArgs e)
+    {
+        if(currentContext is null || sender is not Button {Tag:string tag} ||
+            !Enum.TryParse<CardinalDirection>(tag,out var direction)) return;
+        if(OverworldNavigation.TryAdjacent(currentContext.Slot,direction,out int next))
+            NavigateTo(next,false,0);
+    }
+
+    private void Overview_Click(object sender,RoutedEventArgs e)
+    {
+        if(currentContext is null) return;
+        var overview=new RoomOverviewWindow(currentContext.Slot){Owner=this};
+        if(overview.ShowDialog()==true) NavigateTo(overview.SelectedRoom,false,0);
+        OverviewButton.Focus();
     }
 
     private void Display(LadxRoomGraphicsCandidate candidate, bool alternate=false)
@@ -94,6 +137,8 @@ public partial class MainWindow : Window
         CellStatus.Text = "Cell: —";
         currentContext = new AssetRoomContext(candidate.Slot,alternate);
         currentPage = candidate.FramePageOffset;
+        inspectionCell=null;
+        UpdateInspection();
         RefreshCatalog();
     }
 
@@ -152,21 +197,65 @@ public partial class MainWindow : Window
         var dpi=VisualTreeHelper.GetDpi(RoomImage);
         if (!CgbGraphics.TryMapRoomCell((int)Math.Floor(point.X*dpi.DpiScaleX),
             (int)Math.Floor(point.Y*dpi.DpiScaleY),scale,out int x,out int y)) return;
-        var asset=catalog.OverlayAt(currentContext,x,y);
-        updatingCatalog=true;
-        try
-        {
-            CatalogSearch.Clear();
-            CatalogCategory.SelectedIndex=0;
-        }
-        finally { updatingCatalog=false; }
-        RefreshCatalog();
-        CatalogList.SelectedItem=((IEnumerable<CatalogRow>)CatalogList.ItemsSource)
-            .FirstOrDefault(row=>row.Asset.Id==asset.Id);
-        CatalogList.ScrollIntoView(CatalogList.SelectedItem);
-        CellStatus.Text=$"Cell: {x}, {y} • {asset.Name}";
+        RoomImage.Focus();
+        inspectionCell=new Cell(x,y);
+        UpdateInspection();
+        SelectInspection();
         e.Handled=true;
     }
+
+    private void Grid_Changed(object sender,RoutedEventArgs e) => UpdateInspection();
+
+    private void UpdateInspection()
+    {
+        if(RoomImage is null || GridInput is null) return;
+        RoomImage.SetInspection(GridInput.IsChecked==true,inspectionCell?.X,inspectionCell?.Y);
+        if(inspectionCell is not Cell cell || catalog is null || currentContext is null) return;
+        var asset=catalog.OverlayAt(currentContext,cell.X,cell.Y);
+        CellStatus.Text=$"Cell: {cell.X}, {cell.Y} • {asset.Name}";
+        AutomationProperties.SetHelpText(RoomImage,CellStatus.Text);
+    }
+
+    private void RoomImage_KeyDown(object sender,KeyEventArgs e)
+    {
+        if(catalog is null || currentContext is null || frame is null) return;
+        if(e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape)) return;
+        if(e.Key==Key.Escape)
+        {
+            inspectionCell=null; CellStatus.Text="Cell: —";
+            AutomationProperties.SetHelpText(RoomImage,"Use arrow keys to inspect a cell and Enter to select it.");
+            UpdateInspection();e.Handled=true;return;
+        }
+        inspectionCell??=new Cell(0,0);
+        if(e.Key==Key.Enter) SelectInspection();
+        else
+        {
+            var direction=e.Key switch { Key.Up=>CardinalDirection.North,Key.Down=>CardinalDirection.South,
+                Key.Left=>CardinalDirection.West,_=>CardinalDirection.East };
+            if(OverworldNavigation.TryMoveCell(inspectionCell,direction,out var next)) inspectionCell=next;
+        }
+        UpdateInspection();
+        e.Handled=true;
+    }
+
+    private void SelectInspection()
+    {
+        if(catalog is null || currentContext is null || inspectionCell is not Cell cell) return;
+        var asset=catalog.OverlayAt(currentContext,cell.X,cell.Y);
+        var row=(CatalogList.ItemsSource as IEnumerable<CatalogRow>)?.FirstOrDefault(x=>x.Asset.Id==asset.Id);
+        if(row is null)
+        {
+            updatingCatalog=true;
+            try { CatalogSearch.Clear();CatalogCategory.SelectedIndex=0; }
+            finally { updatingCatalog=false; }
+            RefreshCatalog();
+            row=(CatalogList.ItemsSource as IEnumerable<CatalogRow>)?.FirstOrDefault(x=>x.Asset.Id==asset.Id);
+        }
+        if(row is null) return;
+        CatalogList.SelectedItem=row;
+        CatalogList.ScrollIntoView(row);
+    }
+
     private sealed record CatalogRow(OverworldAssetDefinition Asset, BitmapSource? Thumbnail,
         string Explanation, AssetRoomContext? Reference, bool IsActiveContext)
     {
@@ -263,10 +352,7 @@ public partial class MainWindow : Window
     {
         if (CatalogList.SelectedItem is not CatalogRow row || row.Reference is not AssetRoomContext reference)
             return;
-        RoomInput.Text=reference.Slot.ToString("X2",CultureInfo.InvariantCulture);
-        AlternateInput.IsChecked=reference.Alternate;
-        PageInput.SelectedIndex=0;
-        ShowRoom_Click(sender,e);
+        NavigateTo(reference.Slot,reference.Alternate,0);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
