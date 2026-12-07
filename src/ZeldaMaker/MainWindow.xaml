@@ -1,6 +1,7 @@
 <Window x:Class="ZeldaMaker.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:ZeldaMaker"
  Title="Zelda Maker — Overworld graphics preview" Width="860" Height="680"
  MinWidth="420" MinHeight="300" WindowStartupLocation="CenterScreen"
  UseLayoutRounding="True" SnapsToDevicePixels="True" DpiChanged="Window_DpiChanged">
@@ -37,9 +38,9 @@
         <ComboBoxItem Content="4x"/>
       </ComboBox>
     </WrapPanel>
-    <Border Grid.Row="2" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1" Padding="12">
+    <Border Grid.Row="2" SnapsToDevicePixels="False" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1" Padding="12">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
-        <Image x:Name="RoomImage" HorizontalAlignment="Left" VerticalAlignment="Top"
+        <local:PhysicalPixelImage x:Name="RoomImage" SnapsToDevicePixels="False" HorizontalAlignment="Left" VerticalAlignment="Top"
           Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor"
           AutomationProperties.Name="Read-only overworld room graphics"
           MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"/>
