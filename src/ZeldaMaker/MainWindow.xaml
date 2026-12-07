@@ -28,6 +28,12 @@
         Padding="12,6" Margin="0,0,4,4"/>
       <Button x:Name="ExportIpsButton" Content="Export IPS…" Click="ExportIps_Click" IsEnabled="False"
         Padding="12,6" Margin="0,0,12,4"/>
+      <Button Content="Configure SameBoy…" Click="ConfigureEmulator_Click"
+        Padding="12,6" Margin="0,0,4,4"/>
+      <Button x:Name="BuildPlayButton" Content="Build &amp; Play" Click="BuildPlay_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,4,4"/>
+      <Button x:Name="RetryPlayButton" Content="Play last build" Click="RetryPlay_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,12,4"/>
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
       <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
       <Button x:Name="ShowRoomButton" Content="Show room" Padding="8,4" Margin="0,0,12,4" Click="ShowRoom_Click" IsEnabled="False"/>

@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Configure an existing local SameBoy executable and use Build & Play for supported development ROM candidates; retry the last verified build without discarding it on launch failure.
+
 - Build and export native development ROM/IPS candidates for byte-identical no-op and guarded same-size direct-cell substitutions; unsupported edits block export.
 
 - Save and reopen versioned local visual draft projects, with exact source ROM identity, restored room/view settings, staged saves and previous-version backups.

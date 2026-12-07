@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private VerifiedRom? sourceRom;
     private string? sourcePath;
     private OpenProjectFile? openedProject;
+    private PlayableCandidate? lastBuild;
     private CgbFrame? originalFrame;
     private Placement? draggedPlacement;
     private Cell? grabbedCell;
@@ -159,6 +160,7 @@ public partial class MainWindow : Window
         _=NativeFootprintEvidence.Read(nextRenderer,new AssetRoomContext(room.Room,alternate));
         renderer=nextRenderer;catalog=nextCatalog;sourceRom=rom;sourcePath=Path.GetFullPath(path);
         project=next;draft=nextDraft;openedProject=file;
+        lastBuild=null;RetryPlayButton.IsEnabled=false;
         EditDraftInput.IsChecked=false;EditDraftInput.IsEnabled=true;
         FootprintInput.IsChecked=false;
         ZoomInput.SelectedIndex=zoom-1;
@@ -171,7 +173,7 @@ public partial class MainWindow : Window
         PageInput.IsEnabled=ShowRoomButton.IsEnabled=true;
         OverviewButton.IsEnabled=true;
         SaveProjectButton.IsEnabled=SaveAsButton.IsEnabled=true;
-        BuildRomButton.IsEnabled=ExportIpsButton.IsEnabled=true;
+        BuildRomButton.IsEnabled=ExportIpsButton.IsEnabled=BuildPlayButton.IsEnabled=true;
         UpdateNavigation();UpdateProjectStatus();
     }
 
@@ -222,6 +224,77 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string StateRoot()=>StoragePaths.Resolve(AppContext.BaseDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)).Root;
+
+    private EmulatorConfiguration? ChooseEmulator()
+    {
+        var dialog=new OpenFileDialog{Title="Select your existing local SameBoy executable",
+            Filter="Windows executable (*.exe)|*.exe",CheckFileExists=true,Multiselect=false};
+        if(dialog.ShowDialog(this)!=true) return null;
+        if(MessageBox.Show(this,"Use this executable as the external SameBoy emulator? Only select an executable you trust.",
+            "Configure SameBoy",MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)
+            return null;
+        var config=ExternalEmulator.Configure(dialog.FileName);
+        ExternalEmulator.Save(StateRoot(),config);
+        ErrorStatus.Text="Local SameBoy configured. Executable identity recorded.";
+        return config;
+    }
+
+    private void ConfigureEmulator_Click(object sender,RoutedEventArgs e)
+    {
+        try {_=ChooseEmulator();}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Cannot configure SameBoy: "+ex.Message;}
+    }
+
+    private EmulatorConfiguration? GetEmulator()=>ExternalEmulator.Load(StateRoot())??ChooseEmulator();
+
+    private void BuildPlay_Click(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            var config=GetEmulator();
+            if(config is null) return;
+            if(ExternalEmulator.Configure(config.Executable)!=config)
+                throw new IOException("SameBoy changed; configure it again before building.");
+            // BuildOutput does not publish on failure or cancel.
+            string? path=BuildOutput(false);
+            if(path is null||lastBuild is null) return;
+            LaunchCandidate(config,lastBuild);
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Build & Play blocked: "+ex.Message;}
+    }
+
+    private void RetryPlay_Click(object sender,RoutedEventArgs e)
+    {
+        if(lastBuild is null) return;
+        try
+        {
+            var config=GetEmulator();
+            if(config is not null) LaunchCandidate(config,lastBuild);
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Existing build retained; launch blocked: "+ex.Message;}
+    }
+
+    private void LaunchCandidate(EmulatorConfiguration config,PlayableCandidate candidate)
+    {
+        try
+        {
+            var info=ExternalEmulator.Prepare(config,candidate);
+            using var process=System.Diagnostics.Process.Start(info)
+                ??throw new InvalidOperationException("Emulator process did not start.");
+            ErrorStatus.Text="Verified development candidate retained; SameBoy launched. Gameplay qualification pending.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ErrorStatus.Text="ROM built successfully; SameBoy launch failed. Use Play last build to retry. "+ex.Message;
+        }
+    }
+
     private void BuildRom_Click(object sender,RoutedEventArgs e) => BuildOutput(false);
     private void ExportIps_Click(object sender,RoutedEventArgs e) => BuildOutput(true);
 
@@ -251,6 +324,11 @@ public partial class MainWindow : Window
                 directory.StartsWith(app+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose an output directory separate from the source ROM and application.");
             var path=NativeOutputFile.WriteNew(full,ips?result.Ips:result.Rom,extension);
+            if(!ips)
+            {
+                lastBuild=ExternalEmulator.CaptureCandidate(path);
+                RetryPlayButton.IsEnabled=true;
+            }
             ErrorStatus.Text=$"Development candidate written: {result.EditedCells} changed cells, {result.ChangedBytes} changed ROM bytes. Gameplay qualification pending.";
             return path;
         }
