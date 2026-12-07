@@ -19,6 +19,7 @@ if (args.Length != 0)
     {
         "--local-rom" => NativeReaderTests.LocalProbe(args[1]),
         "--local-inventory" => NativeModelTests.LocalProbe(args[1]),
+        "--local-graphics" => LadxGraphicsTests.LocalProbe(args[1]),
         _ => 2
     };
 
@@ -91,6 +92,7 @@ Check("original-snapshot-preserved", initial.Placements.Count == 1 && initial.Pl
 NativeReaderTests.Run(Check);
 NativeModelTests.Run(Check);
 CgbGraphicsTests.Run(Check);
+LadxGraphicsTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)
