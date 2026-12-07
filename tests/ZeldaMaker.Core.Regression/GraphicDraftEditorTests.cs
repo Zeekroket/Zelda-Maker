@@ -14,8 +14,7 @@ internal static class GraphicDraftEditorTests
         var palette=new byte[CgbGraphics.PaletteBytes];
         palette[0]=0x1F;
         var graphic=CgbGraphics.RenderTile(bank,bank,palette,0,new CgbTileAttributes(0),true).Scale(2);
-        // Two-cell footprint with a negative anchor offset, using a square
-        // four-cell graphic fixture for bounds and collision tests.
+        // Four-cell graphic fixture with negative anchor offset.
         var macro=CgbGraphics.RenderTile(bank,bank,palette,0,new CgbTileAttributes(0),true).Scale(4);
         var editor=new GraphicDraftEditor(session,(asset,r,page)=>
             asset==single?new DraftAppearance(new[]{new FootprintCell(0,0)},graphic):
@@ -36,6 +35,20 @@ internal static class GraphicDraftEditorTests
         bool noChange=editor.Place(room,two,new Cell(3,3),0).Result==EditResult.EmptyOrNoChange;
         check("draft-move-history",moved&&undone&&noChange&&session.CanRedo&&session.Redo()&&
             editor.Hit(room,new Cell(4,4),0)?.Id==id);
+        var original=new CgbBackgroundGraphics(bank,bank,new byte[64],new byte[1024],
+            new byte[1024],true).RenderRoom(new byte[80]);
+        var composite=editor.Compose(room,original,0);
+        check("draft-pixel-composition",composite.Width==160&&composite.Height==128&&
+            Enumerable.Range(0,160*128).All(i=>composite.At(i%160,i/160).ColorWord==
+                ((i%160>=64&&i%160<96&&i/160>=48&&i/160<80)?0x1F:0))&&
+            original.Pixels.All(p=>p.ColorWord==0)&&
+            editor.Compose(otherRoom,original,0).Pixels.SequenceEqual(original.Pixels));
+        check("draft-drag-anchor",GraphicDraftEditor.TryDragAnchor(new Cell(5,3),new Cell(4,4),
+            new Cell(6,5),out var destination)&&destination==new Cell(7,4)&&
+            !GraphicDraftEditor.TryDragAnchor(new Cell(0,0),new Cell(1,1),new Cell(0,0),out _)&&
+            editor.MoveError(room,id!,new Cell(0,0),0) is not null&&
+            editor.PlaceError(room,single,new Cell(4,4),0) is not null&&
+            editor.MoveError(room,id!,new Cell(7,4),0) is null);
         check("draft-remove-history",editor.Remove(room,id!).Result==EditResult.Applied&&
             session.State.Placements.Count==0&&session.Undo()&&
             editor.Hit(room,new Cell(4,4),0)?.Id==id);

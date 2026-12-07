@@ -54,41 +54,70 @@ public sealed class GraphicDraftEditor
             result==EditResult.EmptyOrNoChange?"No change.":"Draft command rejected.");
     }
 
-    public DraftOperation Place(RoomId room,AssetId asset,Cell anchor,int page)
+    // The preview and commit use the same geometric/overlap checks.
+    private (string? Error,Placement? Replacement) AssessPlace(RoomId room,AssetId asset,Cell anchor,int page)
     {
         var appearance=Appearance(asset,room,page);
-        if(appearance is null) return Block("No resolved graphic candidate in this room.");
-        if(!AssetFootprint.Fits(appearance.Cells,anchor)) return Block("Footprint extends outside the room.");
+        if(appearance is null) return ("No resolved graphic candidate in this room.",null);
+        if(!AssetFootprint.Fits(appearance.Cells,anchor)) return ("Footprint extends outside the room.",null);
         var occupied=Occupied(appearance,anchor);
         Placement? replacement=null;
         foreach(var existing in InRoom(room))
         {
             var other=Appearance(existing.Asset,room,page);
-            if(other is null) return Block("Existing draft appearance is unresolved.");
+            if(other is null) return ("Existing draft appearance is unresolved.",null);
             var otherCells=Occupied(other,existing.Anchor);
             if(!occupied.Overlaps(otherCells)) continue;
             if(replacement is not null || !occupied.SetEquals(otherCells))
-                return Block("Would overlap an existing draft footprint; move or remove it first.");
+                return ("Would overlap an existing draft footprint; move or remove it first.",null);
             replacement=existing;
         }
+        return (null,replacement);
+    }
+
+    public string? PlaceError(RoomId room,AssetId asset,Cell anchor,int page) =>
+        AssessPlace(room,asset,anchor,page).Error;
+
+    public DraftOperation Place(RoomId room,AssetId asset,Cell anchor,int page)
+    {
+        var (error,replacement)=AssessPlace(room,asset,anchor,page);
+        if(error is not null) return Block(error);
         var id=replacement?.Id??new PlacementId(Guid.NewGuid());
         return Change(replacement,new Placement(id,asset,room,anchor));
     }
 
-    public DraftOperation Move(RoomId room,PlacementId id,Cell anchor,int page)
+    public static bool TryDragAnchor(Cell originalAnchor,Cell grabbed,Cell target,out Cell anchor)
+    {
+        long x=(long)originalAnchor.X+target.X-grabbed.X;
+        long y=(long)originalAnchor.Y+target.Y-grabbed.Y;
+        anchor=originalAnchor;
+        if(x<0||x>=10||y<0||y>=8) return false;
+        anchor=new Cell((int)x,(int)y);
+        return true;
+    }
+
+    public string? MoveError(RoomId room,PlacementId id,Cell anchor,int page)
     {
         if(!session.State.Placements.TryGetValue(id,out var previous)||previous.Room!=room)
-            return Block("Select an existing draft placement.");
+            return "Select an existing draft placement.";
         var appearance=Appearance(previous.Asset,room,page);
         if(appearance is null || !AssetFootprint.Fits(appearance.Cells,anchor))
-            return Block("Unresolved or outside-room footprint.");
+            return "Unresolved or outside-room footprint.";
         var occupied=Occupied(appearance,anchor);
         foreach(var existing in InRoom(room).Where(p=>p.Id!=id))
         {
             var other=Appearance(existing.Asset,room,page);
             if(other is null || occupied.Overlaps(Occupied(other,existing.Anchor)))
-                return Block("Would overlap another draft placement.");
+                return "Would overlap another draft placement.";
         }
+        return null;
+    }
+
+    public DraftOperation Move(RoomId room,PlacementId id,Cell anchor,int page)
+    {
+        var error=MoveError(room,id,anchor,page);
+        if(error is not null) return Block(error);
+        var previous=session.State.Placements[id];
         return Change(previous,new Placement(id,previous.Asset,room,anchor));
     }
 

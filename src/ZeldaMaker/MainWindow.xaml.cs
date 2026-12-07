@@ -25,12 +25,17 @@ public partial class MainWindow : Window
     private WorkspaceProject? project;
     private GraphicDraftEditor? draft;
     private CgbFrame? originalFrame;
+    private Placement? draggedPlacement;
+    private Cell? grabbedCell;
+    private Point dragOrigin;
+    private bool dragging;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
 
     private void OpenRom_Click(object sender, RoutedEventArgs e)
     {
+        CancelDrag();
         if(!ConfirmDiscard()) return;
         var dialog = new OpenFileDialog
         {
@@ -87,6 +92,7 @@ public partial class MainWindow : Window
     private void NavigateTo(int slot,bool alternate,int page)
     {
         if(renderer is null) return;
+        CancelDrag();
         try
         {
             var next=alternate ? renderer.RenderAlternateRoom(slot,page) : renderer.RenderNativeRoom(slot,page);
@@ -206,6 +212,9 @@ public partial class MainWindow : Window
         int y = (int)Math.Floor(point.Y * dpi.DpiScaleY);
         bool inside=CgbGraphics.TryMapRoomCell(x,y,scale,out int col,out int row);
         hoverCell=inside?new Cell(col,row):null;
+        if(draggedPlacement is not null && e.LeftButton==MouseButtonState.Pressed)
+            dragging|=Math.Abs(point.X-dragOrigin.X)>=SystemParameters.MinimumHorizontalDragDistance ||
+                Math.Abs(point.Y-dragOrigin.Y)>=SystemParameters.MinimumVerticalDragDistance;
         CellStatus.Text=inside?$"Cell: {col}, {row}":"Cell: —";
         UpdateFootprint();
     }
@@ -225,12 +234,55 @@ public partial class MainWindow : Window
         if (!CgbGraphics.TryMapRoomCell((int)Math.Floor(point.X*dpi.DpiScaleX),
             (int)Math.Floor(point.Y*dpi.DpiScaleY),scale,out int x,out int y)) return;
         RoomImage.Focus();
+        CancelDrag();
         inspectionCell=new Cell(x,y);
         UpdateInspection();
         if(EditDraftInput.IsChecked==true) CommitDraftAt(inspectionCell);
-        else if(FootprintInput.IsChecked!=true) SelectInspection();
+        else if(FootprintInput.IsChecked!=true)
+        {
+            SelectInspection();
+            if(project is not null && draft?.Hit(project.Session.CurrentRoom,inspectionCell,currentPage) is Placement hit)
+            {
+                draggedPlacement=hit;grabbedCell=inspectionCell;dragOrigin=point;
+                if(!RoomImage.CaptureMouse()) CancelDrag();
+            }
+        }
         UpdateFootprint();
         e.Handled=true;
+    }
+
+    private void RoomImage_ReleaseCell(object sender,MouseButtonEventArgs e)
+    {
+        if(draggedPlacement is not Placement placement || grabbedCell is not Cell grabbed) return;
+        bool moved=dragging;
+        var point=e.GetPosition(RoomImage);
+        var dpi=VisualTreeHelper.GetDpi(RoomImage);
+        bool inside=CgbGraphics.TryMapRoomCell((int)Math.Floor(point.X*dpi.DpiScaleX),
+            (int)Math.Floor(point.Y*dpi.DpiScaleY),scale,out int x,out int y);
+        CancelDrag();
+        if(moved && inside && project is not null && draft is not null &&
+            GraphicDraftEditor.TryDragAnchor(placement.Anchor,grabbed,new Cell(x,y),out var anchor))
+        {
+            var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+            if(result.Result==EditResult.Applied) inspectionCell=new Cell(x,y);
+            FinishDraft(result);
+        }
+        else if(moved) ErrorStatus.Text="Drag cancelled; original draft placement retained.";
+        UpdateInspection();
+        UpdateFootprint();
+        e.Handled=true;
+    }
+
+    private void RoomImage_LostCapture(object sender,MouseEventArgs e)
+    {
+        draggedPlacement=null;grabbedCell=null;dragging=false;
+        UpdateFootprint();
+    }
+
+    private void CancelDrag()
+    {
+        draggedPlacement=null;grabbedCell=null;dragging=false;
+        if(RoomImage?.IsMouseCaptured==true) RoomImage.ReleaseMouseCapture();
     }
 
     private void Grid_Changed(object sender,RoutedEventArgs e) => UpdateInspection();
@@ -250,7 +302,7 @@ public partial class MainWindow : Window
         if(catalog is null || currentContext is null || frame is null) return;
         if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
         {
-            if(e.Key==Key.Z) { Undo_Click(sender,e);e.Handled=true; }
+            if(e.Key==Key.Z) { if((Keyboard.Modifiers&ModifierKeys.Shift)!=0) Redo_Click(sender,e); else Undo_Click(sender,e);e.Handled=true; }
             else if(e.Key==Key.Y) { Redo_Click(sender,e);e.Handled=true; }
             else if(e.Key==Key.C) { SelectInspection();e.Handled=true; }
             return;
@@ -259,6 +311,7 @@ public partial class MainWindow : Window
         if(e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape)) return;
         if(e.Key==Key.Escape)
         {
+            CancelDrag();
             inspectionCell=null;hoverCell=null; CellStatus.Text="Cell: —";
             AutomationProperties.SetHelpText(RoomImage,"Use arrow keys to inspect a cell and Enter to select it.");
             UpdateInspection();UpdateFootprint();e.Handled=true;return;
@@ -292,7 +345,7 @@ public partial class MainWindow : Window
     private void SelectInspection()
     {
         if(catalog is null || currentContext is null || inspectionCell is not Cell cell) return;
-        var asset=catalog.OverlayAt(currentContext,cell.X,cell.Y);
+        var asset=InspectAsset(cell);
         var row=(CatalogList.ItemsSource as IEnumerable<CatalogRow>)?.FirstOrDefault(x=>x.Asset.Id==asset.Id);
         if(row is null)
         {
@@ -413,6 +466,23 @@ public partial class MainWindow : Window
     private void UpdateFootprint()
     {
         if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null) return;
+        if(dragging && draggedPlacement is Placement moving && grabbedCell is Cell grabbed &&
+            project is not null && draft is not null)
+        {
+            if(hoverCell is Cell target && GraphicDraftEditor.TryDragAnchor(moving.Anchor,grabbed,target,out var destination) &&
+                ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
+            {
+                var error=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
+                RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),error is null);
+                FootprintStatus.Text=error??"Move visual draft here; release to commit.";
+            }
+            else
+            {
+                RoomImage.SetFootprint(Array.Empty<FootprintCell>(),null,null,null,false);
+                FootprintStatus.Text="Outside-room target; release cancels the drag.";
+            }
+            return;
+        }
         bool previewEnabled=FootprintInput.IsChecked==true || EditDraftInput?.IsChecked==true;
         if(!previewEnabled || CatalogList.SelectedItem is not CatalogRow row ||
             (hoverCell??inspectionCell) is not Cell anchor)
@@ -424,10 +494,12 @@ public partial class MainWindow : Window
         var cells=AssetFootprint.Cells(row.Asset);
         bool fits=AssetFootprint.Fits(cells,anchor);
         var graphic=row.IsActiveContext?row.Thumbnail:null;
-        RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits);
-        FootprintStatus.Text=cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
+        string? error=EditDraftInput?.IsChecked==true && project is not null && draft is not null
+            ?draft.PlaceError(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage):null;
+        RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits&&error is null&&graphic is not null);
+        FootprintStatus.Text=error??(cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
             !row.IsActiveContext?"Reference asset: current-room appearance unverified.":
-            "Graphic footprint fits; visual draft only. Native placement and collision are not yet qualified.";
+            "Graphic footprint fits; visual draft only. Native placement and collision are not yet qualified.");
     }
 
     private void UpdateProjectStatus()
@@ -482,11 +554,13 @@ public partial class MainWindow : Window
 
     private void Undo_Click(object sender,RoutedEventArgs e)
     {
+        CancelDrag();
         if(project?.Session.Undo()==true) { RefreshDraftFrame();ErrorStatus.Text="Draft change undone."; }
     }
 
     private void Redo_Click(object sender,RoutedEventArgs e)
     {
+        CancelDrag();
         if(project?.Session.Redo()==true) { RefreshDraftFrame();ErrorStatus.Text="Draft change restored."; }
     }
 

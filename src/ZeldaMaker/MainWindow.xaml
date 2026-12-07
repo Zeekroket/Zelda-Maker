@@ -114,7 +114,8 @@
           AutomationProperties.Name="Overworld visual draft canvas"
           MouseMove="RoomImage_MouseMove" MouseLeave="RoomImage_MouseLeave"
           Focusable="True" KeyboardNavigation.IsTabStop="True" KeyDown="RoomImage_KeyDown"
-          MouseLeftButtonDown="RoomImage_SelectCell"/>
+          MouseLeftButtonDown="RoomImage_SelectCell" MouseLeftButtonUp="RoomImage_ReleaseCell"
+          LostMouseCapture="RoomImage_LostCapture"/>
       </ScrollViewer>
       </Border>
       <ScrollViewer Grid.Column="2" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
