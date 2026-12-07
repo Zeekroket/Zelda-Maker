@@ -20,6 +20,9 @@ public sealed class WorkspaceProject
         Session=new EditorSession(initial,room);
     }
 
+    // Called only after the storage transaction verifies the exact snapshot.
+    public void MarkSaved() => baseline=Session.State;
+
     private static bool SamePlacements(ProjectState a,ProjectState b) =>
         a.Id==b.Id && a.Placements.Count==b.Placements.Count &&
         a.Placements.All(pair=>b.Placements.TryGetValue(pair.Key,out var value)&&value==pair.Value);
