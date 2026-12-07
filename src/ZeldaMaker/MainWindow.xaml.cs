@@ -472,9 +472,9 @@ public partial class MainWindow : Window
             if(hoverCell is Cell target && GraphicDraftEditor.TryDragAnchor(moving.Anchor,grabbed,target,out var destination) &&
                 ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
             {
-                var error=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
-                RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),error is null);
-                FootprintStatus.Text=error??"Move visual draft here; release to commit.";
+                var moveError=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
+                RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),moveError is null);
+                FootprintStatus.Text=moveError??"Move visual draft here; release to commit.";
             }
             else
             {
