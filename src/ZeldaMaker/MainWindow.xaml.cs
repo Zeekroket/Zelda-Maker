@@ -21,12 +21,15 @@ public partial class MainWindow : Window
     private int currentPage;
     private bool updatingCatalog;
     private Cell? inspectionCell;
+    private Cell? hoverCell;
+    private WorkspaceProject? project;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
 
     private void OpenRom_Click(object sender, RoutedEventArgs e)
     {
+        if(!ConfirmDiscard()) return;
         var dialog = new OpenFileDialog
         {
             Title = "Open original Link's Awakening DX US v1.2 ROM",
@@ -37,13 +40,18 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            var next = new LadxOverworldRenderer(VerifiedRom.Open(dialog.FileName));
+            var rom=VerifiedRom.Open(dialog.FileName);
+            var next = new LadxOverworldRenderer(rom);
             var candidate = next.RenderNativeRoom(0xA2, 0);
             if (candidate.CompleteFrame() is null)
                 throw new InvalidDataException("Default room graphics are unresolved.");
             var nextCatalog = new OverworldAssetCatalog(next);
+            var nextProject=new WorkspaceProject("Untitled project",rom.Sha256,
+                new ProjectState(new ProjectId(Guid.NewGuid())),NativeModelRules.RoomIdentity(0xA2,RoomEvidence.Primary));
             renderer = next;
             catalog = nextCatalog;
+            project=nextProject;
+            UpdateProjectStatus();
             Display(candidate);
             RoomInput.Text = "A2";
             PageInput.SelectedIndex = 0;
@@ -137,9 +145,12 @@ public partial class MainWindow : Window
         CellStatus.Text = "Cell: —";
         currentContext = new AssetRoomContext(candidate.Slot,alternate);
         currentPage = candidate.FramePageOffset;
+        project?.Session.Navigate(NativeModelRules.RoomIdentity(candidate.Slot,alternate?RoomEvidence.AlternateCandidate:RoomEvidence.Primary));
+        hoverCell=null;
         inspectionCell=null;
         UpdateInspection();
         RefreshCatalog();
+        UpdateFootprint();
     }
 
     private void Present(CgbFrame source, DpiScale dpi, int factor)
@@ -184,11 +195,18 @@ public partial class MainWindow : Window
         var dpi = VisualTreeHelper.GetDpi(RoomImage);
         int x = (int)Math.Floor(point.X * dpi.DpiScaleX);
         int y = (int)Math.Floor(point.Y * dpi.DpiScaleY);
-        CellStatus.Text = CgbGraphics.TryMapRoomCell(x, y, scale, out int col, out int row)
-            ? $"Cell: {col}, {row}" : "Cell: —";
+        bool inside=CgbGraphics.TryMapRoomCell(x,y,scale,out int col,out int row);
+        hoverCell=inside?new Cell(col,row):null;
+        CellStatus.Text=inside?$"Cell: {col}, {row}":"Cell: —";
+        UpdateFootprint();
     }
 
-    private void RoomImage_MouseLeave(object sender, MouseEventArgs e) => CellStatus.Text = "Cell: —";
+    private void RoomImage_MouseLeave(object sender, MouseEventArgs e)
+    {
+        hoverCell=null;
+        CellStatus.Text="Cell: —";
+        UpdateFootprint();
+    }
 
     private void RoomImage_SelectCell(object sender, MouseButtonEventArgs e)
     {
@@ -200,7 +218,8 @@ public partial class MainWindow : Window
         RoomImage.Focus();
         inspectionCell=new Cell(x,y);
         UpdateInspection();
-        SelectInspection();
+        if(FootprintInput.IsChecked!=true) SelectInspection();
+        UpdateFootprint();
         e.Handled=true;
     }
 
@@ -222,12 +241,12 @@ public partial class MainWindow : Window
         if(e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape)) return;
         if(e.Key==Key.Escape)
         {
-            inspectionCell=null; CellStatus.Text="Cell: —";
+            inspectionCell=null;hoverCell=null; CellStatus.Text="Cell: —";
             AutomationProperties.SetHelpText(RoomImage,"Use arrow keys to inspect a cell and Enter to select it.");
-            UpdateInspection();e.Handled=true;return;
+            UpdateInspection();UpdateFootprint();e.Handled=true;return;
         }
         inspectionCell??=new Cell(0,0);
-        if(e.Key==Key.Enter) SelectInspection();
+        if(e.Key==Key.Enter) { if(FootprintInput.IsChecked!=true) SelectInspection(); }
         else
         {
             var direction=e.Key switch { Key.Up=>CardinalDirection.North,Key.Down=>CardinalDirection.South,
@@ -235,6 +254,8 @@ public partial class MainWindow : Window
             if(OverworldNavigation.TryMoveCell(inspectionCell,direction,out var next)) inspectionCell=next;
         }
         UpdateInspection();
+        hoverCell=null;
+        UpdateFootprint();
         e.Handled=true;
     }
 
@@ -333,6 +354,7 @@ public partial class MainWindow : Window
         AssetDetails.Text="";
         AssetLimitations.Text="";
         GoToAssetRoom.IsEnabled=false;
+        UpdateFootprint();
     }
 
     private void CatalogSelection_Changed(object sender, SelectionChangedEventArgs e)
@@ -346,6 +368,7 @@ public partial class MainWindow : Window
         AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
             (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
         AssetLimitations.Text=asset.PlacementLimitation+$"\n\nNative ID: {asset.NativeId:X2}\n{asset.Id.Value}";
+        UpdateFootprint();
     }
 
     private void GoToAssetRoom_Click(object sender,RoutedEventArgs e)
@@ -353,6 +376,43 @@ public partial class MainWindow : Window
         if (CatalogList.SelectedItem is not CatalogRow row || row.Reference is not AssetRoomContext reference)
             return;
         NavigateTo(reference.Slot,reference.Alternate,0);
+    }
+
+    private void Footprint_Changed(object sender,RoutedEventArgs e) => UpdateFootprint();
+
+    private void UpdateFootprint()
+    {
+        if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null) return;
+        if(FootprintInput.IsChecked!=true || CatalogList.SelectedItem is not CatalogRow row ||
+            (hoverCell??inspectionCell) is not Cell anchor)
+        {
+            RoomImage.SetFootprint(Array.Empty<FootprintCell>(),null,null,null,false);
+            FootprintStatus.Text=FootprintInput.IsChecked==true?"Choose an asset and a target cell.":"";
+            return;
+        }
+        var cells=AssetFootprint.Cells(row.Asset);
+        bool fits=AssetFootprint.Fits(cells,anchor);
+        var graphic=row.IsActiveContext?row.Thumbnail:null;
+        RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits);
+        FootprintStatus.Text=cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
+            !row.IsActiveContext?"Reference asset: current-room appearance unverified.":
+            "Graphic footprint fits; native placement and collision are not yet qualified. No edit committed.";
+    }
+
+    private void UpdateProjectStatus()
+    {
+        if(project is null) { ProjectStatus.Text="No project session."; return; }
+        ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+" — in-memory session; not saved";
+    }
+
+    private bool ConfirmDiscard() => project?.HasEdits!=true ||
+        MessageBox.Show(this,"Discard unsaved project edits? Saving is not available in this development build.",
+            "Unsaved edits",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if(!ConfirmDiscard()) e.Cancel=true;
+        base.OnClosing(e);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

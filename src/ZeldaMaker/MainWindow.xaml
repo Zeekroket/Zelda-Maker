@@ -15,11 +15,13 @@
     </Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
-      <TextBlock Text="Maker workspace • read-only development • 0.1.0-dev" Margin="0,6,0,12"/>
-      <TextBlock Text="Open an original US v1.2 ROM. No project, ROM output or emulator is created." TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <TextBlock Text="Maker workspace • development • 0.1.0-dev" Margin="0,6,0,12"/>
+      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Saving and native output are not available yet." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
-      <Button Content="Open ROM…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
+      <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
+      <Button Content="Open project…" IsEnabled="False" ToolTip="Project persistence follows in WP08."
+        Padding="12,6" Margin="0,0,12,4"/>
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
       <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
       <Button x:Name="ShowRoomButton" Content="Show room" Padding="8,4" Margin="0,0,12,4" Click="ShowRoom_Click" IsEnabled="False"/>
@@ -48,6 +50,8 @@
         <ComboBoxItem Content="3x"/>
         <ComboBoxItem Content="4x"/>
       </ComboBox>
+      <CheckBox x:Name="FootprintInput" Content="Preview asset footprint" Margin="12,0,0,4"
+        VerticalAlignment="Center" Checked="Footprint_Changed" Unchecked="Footprint_Changed"/>
       <CheckBox x:Name="GridInput" Content="Grid" Margin="12,0,0,4" VerticalAlignment="Center"
         Checked="Grid_Changed" Unchecked="Grid_Changed"/>
     </WrapPanel>
@@ -123,9 +127,11 @@
       </ScrollViewer>
     </Grid>
     <StackPanel Grid.Row="3" Margin="0,10,0,0">
+      <TextBlock x:Name="ProjectStatus" Text="No project session." FontWeight="SemiBold" TextWrapping="Wrap"/>
       <TextBlock x:Name="RoomStatus" Text="No ROM opened." TextWrapping="Wrap"/>
       <TextBlock x:Name="PresentationStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="CellStatus" Text="Cell: —"/>
+      <TextBlock x:Name="FootprintStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="ErrorStatus" TextWrapping="Wrap"/>
     </StackPanel>
     <Button Grid.Row="4" Content="Close" HorizontalAlignment="Right"
