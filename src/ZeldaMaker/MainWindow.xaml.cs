@@ -14,6 +14,9 @@ public partial class MainWindow : Window
 {
     private LadxOverworldRenderer? renderer;
     private CgbFrame? frame;
+    private OverworldAssetCatalog? catalog;
+    private AssetRoomContext? currentContext;
+    private int currentPage;
     private int scale = 3;
 
     public MainWindow() => InitializeComponent();
@@ -34,8 +37,10 @@ public partial class MainWindow : Window
             var candidate = next.RenderNativeRoom(0xA2, 0);
             if (candidate.CompleteFrame() is null)
                 throw new InvalidDataException("Default room graphics are unresolved.");
-            Display(candidate);
+            var nextCatalog = new OverworldAssetCatalog(next);
             renderer = next;
+            catalog = nextCatalog;
+            Display(candidate);
             RoomInput.Text = "A2";
             PageInput.SelectedIndex = 0;
             PageInput.IsEnabled = ShowRoomButton.IsEnabled = true;
@@ -80,6 +85,9 @@ public partial class MainWindow : Window
             " • 320/320 resolved subtiles • raw CGB colors";
         ErrorStatus.Text = "";
         CellStatus.Text = "Cell: —";
+        currentContext = new AssetRoomContext(candidate.Slot,false);
+        currentPage = candidate.FramePageOffset;
+        RefreshCatalog();
     }
 
     private void Present(CgbFrame source, DpiScale dpi, int factor)
@@ -129,5 +137,85 @@ public partial class MainWindow : Window
     }
 
     private void RoomImage_MouseLeave(object sender, MouseEventArgs e) => CellStatus.Text = "Cell: —";
+    private sealed record CatalogRow(OverworldAssetDefinition Asset, BitmapSource? Thumbnail,
+        string Explanation)
+    {
+        public string Name => Asset.Name;
+        public string Kind => Asset.Kind.ToString();
+    }
+
+    private void CatalogFilter_Changed(object sender, RoutedEventArgs e) => RefreshCatalog();
+
+    private void RefreshCatalog()
+    {
+        if (catalog is null || currentContext is null || CatalogList is null ||
+            CatalogSearch is null || CatalogCategory is null || CatalogLocalOnly is null) return;
+        var selected = (CatalogList.SelectedItem as CatalogRow)?.Asset.Id;
+        OverworldAssetCategory? category = CatalogCategory.SelectedIndex switch
+        {
+            1 => OverworldAssetCategory.Terrain,
+            2 => OverworldAssetCategory.Objects,
+            3 => OverworldAssetCategory.Buildings,
+            4 => OverworldAssetCategory.Unclassified,
+            _ => null
+        };
+        var assets = OverworldAssetCatalog.Filter(catalog.Assets,CatalogSearch.Text,
+            category,CatalogLocalOnly.IsChecked==true ? currentContext : null);
+        var rows = new List<CatalogRow>();
+        foreach(var asset in assets)
+        {
+            try
+            {
+                var preview = catalog.Preview(asset,currentContext,currentPage);
+                rows.Add(new(asset,preview.Frame is null ? null : ToThumbnail(preview.Frame),preview.Explanation));
+            }
+            catch(Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
+            {
+                rows.Add(new(asset,null,"Graphic unavailable in this context."));
+            }
+        }
+        CatalogList.ItemsSource=rows;
+        CatalogCount.Text=$"{rows.Count} / {catalog.Assets.Count} records";
+        CatalogList.SelectedItem=rows.FirstOrDefault(x=>x.Asset.Id==selected);
+        if(CatalogList.SelectedItem is null) ClearAssetDetails();
+    }
+
+    private static BitmapSource ToThumbnail(CgbFrame frame)
+    {
+        var bytes=new byte[checked(frame.Width*frame.Height*4)];
+        for(int i=0;i<frame.Pixels.Count;i++)
+        {
+            var pixel=frame.Pixels[i];
+            var rgb=CgbGraphics.ExpandColor(pixel.ColorWord);
+            bytes[i*4]=rgb.B;
+            bytes[i*4+1]=rgb.G;
+            bytes[i*4+2]=rgb.R;
+            bytes[i*4+3]=pixel.Transparent ? (byte)0 : (byte)255;
+        }
+        var image=BitmapSource.Create(frame.Width,frame.Height,96,96,PixelFormats.Bgra32,null,bytes,frame.Width*4);
+        image.Freeze();
+        return image;
+    }
+
+    private void ClearAssetDetails()
+    {
+        AssetName.Text="Select an asset";
+        AssetPreview.Source=null;
+        AssetDetails.Text="";
+        AssetLimitations.Text="";
+    }
+
+    private void CatalogSelection_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if(AssetName is null) return;
+        if(CatalogList.SelectedItem is not CatalogRow row) { ClearAssetDetails(); return; }
+        var asset=row.Asset;
+        AssetName.Text=asset.Name;
+        AssetPreview.Source=row.Thumbnail;
+        AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
+            (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
+        AssetLimitations.Text=asset.PlacementLimitation+$"\n\nNative ID: {asset.NativeId:X2}\n{asset.Id.Value}";
+    }
+
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }
