@@ -153,6 +153,8 @@ public partial class MainWindow : Window
         var nextCatalog=new OverworldAssetCatalog(nextRenderer);
         var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p)=>ResolveAppearance(nextCatalog,id,room,p));
         nextDraft.ValidateRestoredState();
+        foreach(var p in next.Session.State.Placements.Values.Where(p=>p.Asset==NativeTreePlacement.RemovalAsset))
+            _=NativeRomBuild.PlanPlacement(rom,nextRenderer,nextCatalog,p.Room,p.Asset,p.Anchor);
         var room=next.Session.CurrentRoom;
         bool alternate=room.Variant=="alternate-candidate";
         var candidate=alternate?nextRenderer.RenderAlternateRoom(room.Room,page):nextRenderer.RenderNativeRoom(room.Room,page);
@@ -510,7 +512,8 @@ public partial class MainWindow : Window
         else if(FootprintInput.IsChecked!=true)
         {
             SelectInspection();
-            if(project is not null && draft?.Hit(project.Session.CurrentRoom,inspectionCell,currentPage) is Placement hit)
+            if(project is not null && draft?.Hit(project.Session.CurrentRoom,inspectionCell,currentPage) is Placement hit &&
+                hit.Asset!=NativeTreePlacement.RemovalAsset)
             {
                 draggedPlacement=hit;grabbedCell=inspectionCell;dragOrigin=point;
                 if(!RoomImage.CaptureMouse()) CancelDrag();
@@ -803,7 +806,7 @@ public partial class MainWindow : Window
         ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+(openedProject is null?" — unsaved visual draft":" — local visual draft project");
         UndoDraft.IsEnabled=project.Session.CanUndo;
         RedoDraft.IsEnabled=project.Session.CanRedo;
-        RemoveDraft.IsEnabled=project.HasEdits;
+        RemoveDraft.IsEnabled=true;
     }
 
     private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page) =>
@@ -813,9 +816,10 @@ public partial class MainWindow : Window
     {
         if(room.Map!="overworld" || (uint)room.Room>=256 || room.Variant is not ("primary" or "alternate-candidate"))
             return null;
+        var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
+        if(id==NativeTreePlacement.RemovalAsset) return catalog.RemovalAppearance(context,page);
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==id);
         if(asset is null) return null;
-        var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
         var candidate=catalog.Preview(asset,context,page);
         return candidate.Frame is null?null:new DraftAppearance(AssetFootprint.Cells(asset),candidate.Frame);
     }
@@ -823,6 +827,8 @@ public partial class MainWindow : Window
     private OverworldAssetDefinition InspectAsset(Cell cell)
     {
         var placement=project is null?null:draft?.Hit(project.Session.CurrentRoom,cell,currentPage);
+        if(placement?.Asset==NativeTreePlacement.RemovalAsset)
+            return catalog!.RemovalGround(currentContext!)??catalog.OverlayAt(currentContext!,cell.X,cell.Y);
         return placement is not null
             ? catalog!.Assets.Single(a=>a.Id==placement.Asset)
             : catalog!.OverlayAt(currentContext!,cell.X,cell.Y);
@@ -925,8 +931,24 @@ public partial class MainWindow : Window
     private void Remove_Click(object sender,RoutedEventArgs e)
     {
         if(project is null || draft is null || inspectionCell is not Cell cell) return;
-        var placement=draft.Hit(project.Session.CurrentRoom,cell,currentPage);
-        if(placement is null) { ErrorStatus.Text="Only draft placements can be removed.";return; }
+        var room=project.Session.CurrentRoom;
+        var placement=draft.Hit(room,cell,currentPage);
+        if(placement is null)
+        {
+            if(nativeEvidence is null) return;
+            try
+            {
+                var anchor=NativeTreePlacement.RemovalAnchor(nativeEvidence,cell);
+                var native=AssessNative(NativeTreePlacement.RemovalAsset,room,anchor);
+                if(native.Error is not null) throw new InvalidDataException(native.Error);
+                FinishDraft(draft.Place(room,NativeTreePlacement.RemovalAsset,anchor,currentPage));
+            }
+            catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException)
+            { ErrorStatus.Text="Remove blocked: "+ex.Message; }
+            return;
+        }
+        if(placement.Asset==NativeTreePlacement.RemovalAsset)
+        { ErrorStatus.Text="Tree already removed. Use Undo to restore it.";return; }
         if(NativeOnlyInput.IsChecked==true&&sourceRom is not null&&renderer is not null&&catalog is not null)
         {
             try

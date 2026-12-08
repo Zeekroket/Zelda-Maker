@@ -107,6 +107,36 @@ internal static class NativeRomBuildTests
                 _=>0,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>()))&&
             Reject(()=>NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro with {Id=0xFD},new Cell(3,3),
                 Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>())));
+        var originalTreeRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x33,0xF5,0x21,9,0xFE}.CopyTo(originalTreeRaw,9*0x4000+0x100);
+        var originalTreeReader=new BankedRomReader(originalTreeRaw);
+        var originalTreeStream=NativeStreams.ReadRoom(originalTreeReader,9,0x100);
+        var originalTreeRoom=room with {Stream=originalTreeStream};
+        var originalTreeCells=Enumerable.Repeat((byte)4,80).ToArray();
+        originalTreeCells[33]=32;originalTreeCells[34]=33;originalTreeCells[43]=34;
+        originalTreeCells[44]=35;originalTreeCells[21]=9;
+        var originalTreeOverlay=overlay with {Overlay=originalTreeCells};
+        var originalTreeBindings=originalTreeStream.Commands.Select((c,i)=>
+            new NativeObjectBinding(new(NativeDomain.Object,6,"primary",i),
+                NativeModelRules.ObjectId(NativeRoomGroup.Overworld,c),c)).ToArray();
+        var originalTreeEvidence=NativeFootprintEvidence.Analyze(originalTreeCells,originalTreeBindings,new[]{macro});
+        var removal=NativeTreePlacement.PlanRemoval(originalTreeRoom,originalTreeOverlay,originalTreeEvidence,
+            macro,new Cell(3,3),Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        check("native-original-tree-removal",NativeTreePlacement.RemovalAnchor(originalTreeEvidence,new Cell(4,4))==new Cell(3,3)&&
+            removal.RemovedCommandOffset==0x102&&removal.OverlayEdits.Count==4&&
+            removal.OverlayEdits.All(e=>e.After==4)&&
+            NativeRoomWriter.Rewrite(originalTreeReader,originalTreeStream,Array.Empty<NativeCellPlan>(),new[]{removal})
+                .SequenceEqual(new byte[]{3,4,0x21,9,0xFE})&&
+            originalTreeReader.CopyBytes(9,0x100,7).SequenceEqual(new byte[]{3,4,0x33,0xF5,0x21,9,0xFE}));
+        check("native-original-tree-removal-rejection",
+            Reject(()=>NativeTreePlacement.PlanRemoval(originalTreeRoom with {Stream=originalTreeStream with {Floor=32}},
+                originalTreeOverlay,originalTreeEvidence,macro,new Cell(3,3),Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeTreePlacement.PlanRemoval(originalTreeRoom,originalTreeOverlay,originalTreeEvidence,
+                macro,new Cell(3,3),Physics,false,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeTreePlacement.PlanRemoval(originalTreeRoom,originalTreeOverlay,originalTreeEvidence,
+                macro,new Cell(3,3),Physics,true,new[]{new NativeEntity(0,0x44,1)},Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeRoomWriter.Rewrite(originalTreeReader,originalTreeStream,Array.Empty<NativeCellPlan>(),
+                new[]{removal with {RemovedCommandOffset=0x104}})));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

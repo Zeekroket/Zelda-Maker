@@ -144,6 +144,27 @@ public sealed class OverworldAssetCatalog
         return Assets.Single(a=>a.Kind==OverworldAssetKind.OverlayTile && a.NativeId==overlay[y*10+x]);
     }
 
+    // A removal operation is not a selectable catalog asset.
+    public OverworldAssetDefinition? RemovalGround(AssetRoomContext room)
+    {
+        if(room.Alternate) return null;
+        var stream=renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
+            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream;
+        return stream is null?null:Assets.SingleOrDefault(a=>a.Kind==OverworldAssetKind.OverlayTile&&
+            a.NativeId==stream.Floor&&a.ObservedIn(room));
+    }
+
+    public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page)
+    {
+        var ground=RemovalGround(room);
+        if(ground is null||Preview(ground,room,page).Frame is not CgbFrame tile) return null;
+        var pixels=new CgbPixel[32*32];
+        for(int y=0;y<32;y++)
+            for(int x=0;x<32;x++) pixels[y*32+x]=tile.At(x%16,y%16);
+        return new(new[]{new FootprintCell(0,0),new FootprintCell(1,0),
+            new FootprintCell(0,1),new FootprintCell(1,1)},new CgbFrame(32,32,pixels));
+    }
+
     public OverworldAssetPreview Preview(OverworldAssetDefinition asset, AssetRoomContext room, int page,
         byte? inheritedTileset = null)
     {

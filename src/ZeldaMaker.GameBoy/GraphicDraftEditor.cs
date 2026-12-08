@@ -100,6 +100,8 @@ public sealed class GraphicDraftEditor
     {
         if(!session.State.Placements.TryGetValue(id,out var previous)||previous.Room!=room)
             return "Select an existing draft placement.";
+        if(previous.Asset==NativeTreePlacement.RemovalAsset)
+            return "A removal refers to its original tree and cannot be moved.";
         var appearance=Appearance(previous.Asset,room,page);
         if(appearance is null || !AssetFootprint.Fits(appearance.Cells,anchor))
             return "Unresolved or outside-room footprint.";

@@ -9,10 +9,20 @@ public static class NativeRoomWriter
         var byOperand=plans.ToLookup(p=>p.StreamOffset);
         var bytes=new List<byte>{stream.Animation,stream.Floor};
         int used=0;
+        var removals=(trees??Array.Empty<NativeTreePlacement>())
+            .Where(t=>t.RemovedCommandOffset.HasValue).ToDictionary(t=>t.RemovedCommandOffset!.Value);
         foreach(var command in stream.Commands)
         {
             int operand=stream.Bank*BankedRomReader.BankSize+command.Offset+command.Length-1;
             var changes=byOperand[operand].ToArray();
+            if(removals.Remove(command.Offset,out var removal))
+            {
+                if(changes.Length!=0||command.Kind!=NativeCommandKind.Object||
+                    command.Length!=2||command.Opcode!=removal.Position||
+                    command.Operand1!=0xF5||removal.ObjectId!=0xF5)
+                    throw new InvalidDataException("Invalid removed tree command.");
+                continue;
+            }
             if(changes.Length==0)
             {
                 bytes.AddRange(reader.CopyBytes(stream.Bank,command.Offset,command.Length));
@@ -51,9 +61,9 @@ public static class NativeRoomWriter
                 i=end;
             }
         }
-        if(used!=plans.Count) throw new InvalidDataException("Unmatched native cell plan.");
+        if(used!=plans.Count||removals.Count!=0) throw new InvalidDataException("Unmatched native cell plan.");
         if(trees is not null)
-            foreach(var tree in trees)
+            foreach(var tree in trees.Where(t=>!t.RemovedCommandOffset.HasValue))
             {
                 if(tree.ObjectId!=0xF5||(tree.Position&15)>7||(tree.Position>>4)>5||
                     (tree.Position&15)==0||(tree.Position>>4)==0)

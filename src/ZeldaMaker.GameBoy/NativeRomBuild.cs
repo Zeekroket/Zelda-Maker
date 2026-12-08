@@ -170,10 +170,6 @@ public static class NativeRomBuild
             roomId.Variant is not("primary" or "alternate-candidate"))
             throw new InvalidDataException("Unsupported native room identity.");
         var context=new AssetRoomContext(roomId.Room,roomId.Variant=="alternate-candidate");
-        var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)
-            ??throw new InvalidDataException("Unknown logical asset.");
-        if(!asset.ObservedIn(context)||catalog.Preview(asset,context,0).Frame is null)
-            throw new InvalidDataException("Asset has no resolved graphic in this room.");
         var room=renderer.Inventory.Rooms.Single(r=>r.Id==roomId);
         var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
             renderer.Inventory.Overworld[context.Slot];
@@ -187,6 +183,19 @@ public static class NativeRomBuild
         var evidence=NativeFootprintEvidence.Read(renderer,context);
         var entities=renderer.Inventory.Slots[context.Slot].Entities.Entities;
         byte Physics(byte id)=>NativeOverworldPhysics.Read(source,id);
+        if(assetId==NativeTreePlacement.RemovalAsset)
+        {
+            if(catalog.RemovalAppearance(context,0) is null)
+                throw new InvalidDataException("Original floor graphics are unresolved.");
+            var removal=NativeTreePlacement.PlanRemoval(room,overlay,evidence,
+                renderer.Macros.Single(m=>m.Id==0xF5),anchor,Physics,exclusive,entities,
+                renderer.Inventory.Warps.Where(w=>w.CandidateSlot==room.Slot).ToArray());
+            return new(null,removal,removal.OverlayEdits);
+        }
+        var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)
+            ??throw new InvalidDataException("Unknown logical asset.");
+        if(!asset.ObservedIn(context)||catalog.Preview(asset,context,0).Frame is null)
+            throw new InvalidDataException("Asset has no resolved graphic in this room.");
         if(asset.Macro is not null)
         {
             var tree=NativeTreePlacement.Plan(room,overlay,evidence,asset.Macro,anchor,Physics,exclusive,

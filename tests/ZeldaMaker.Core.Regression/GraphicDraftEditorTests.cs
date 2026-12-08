@@ -18,7 +18,7 @@ internal static class GraphicDraftEditorTests
         var macro=CgbGraphics.RenderTile(bank,bank,palette,0,new CgbTileAttributes(0),true).Scale(4);
         var editor=new GraphicDraftEditor(session,(asset,r,page)=>
             asset==single?new DraftAppearance(new[]{new FootprintCell(0,0)},graphic):
-            asset==two?new DraftAppearance(new[]{new FootprintCell(-1,0),new FootprintCell(0,0),
+            asset==two||asset==NativeTreePlacement.RemovalAsset?new DraftAppearance(new[]{new FootprintCell(-1,0),new FootprintCell(0,0),
                 new FootprintCell(-1,1),new FootprintCell(0,1)},macro):null);
         bool applied=editor.Place(room,two,new Cell(3,3),0).Result==EditResult.Applied;
         var id=editor.Hit(room,new Cell(2,4),0)?.Id;
@@ -52,5 +52,12 @@ internal static class GraphicDraftEditorTests
         check("draft-remove-history",editor.Remove(room,id!).Result==EditResult.Applied&&
             session.State.Placements.Count==0&&session.Undo()&&
             editor.Hit(room,new Cell(4,4),0)?.Id==id);
+        var removal=NativeTreePlacement.RemovalAsset;
+        bool removed=editor.Place(room,removal,new Cell(3,3),0).Result==EditResult.Applied;
+        var removalId=editor.Hit(room,new Cell(3,3),0)?.Id;
+        check("draft-original-removal-history",removed&&removalId is not null&&
+            editor.Move(room,removalId,new Cell(3,4),0).Result==EditResult.InvalidChange&&
+            session.Undo()&&editor.Hit(room,new Cell(3,3),0) is null&&
+            session.Redo()&&editor.Hit(room,new Cell(3,3),0)?.Asset==removal);
     }
 }

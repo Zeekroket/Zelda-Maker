@@ -69,7 +69,7 @@
         ToolTip="Block edits not supported by the current native writer. Uncheck to allow visual-only drafts."/>
       <Button x:Name="UndoDraft" Content="Undo" IsEnabled="False" Click="Undo_Click" Padding="8,4" Margin="4,0,0,4"/>
       <Button x:Name="RedoDraft" Content="Redo" IsEnabled="False" Click="Redo_Click" Padding="8,4" Margin="4,0,0,4"/>
-      <Button x:Name="RemoveDraft" Content="Remove draft" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
+      <Button x:Name="RemoveDraft" Content="Remove" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
       <CheckBox x:Name="FootprintInput" Content="Preview asset footprint" Margin="12,0,0,4"
         VerticalAlignment="Center" Checked="Footprint_Changed" Unchecked="Footprint_Changed"/>
       <CheckBox x:Name="GridInput" Content="Grid" Margin="12,0,0,4" VerticalAlignment="Center"
