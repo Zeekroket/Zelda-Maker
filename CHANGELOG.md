@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Place a complete native tree on supported ordinary ground; retain original room data and reject blocked footprints before export.
+
 - Edit individual cells inside ordinary native object runs, with bounded room relocation when necessary and shared project-wide export preflight.
 
 - Show native export eligibility before editing, default to native-supported edits, and locate a supported target for the selected asset. Explicit visual-only mode remains available.

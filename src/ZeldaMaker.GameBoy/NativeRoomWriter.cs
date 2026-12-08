@@ -4,7 +4,7 @@ namespace ZeldaMaker.GameBoy;
 // Only an affected ordinary run is split; no global recompression.
 public static class NativeRoomWriter
 {
-    public static byte[] Rewrite(BankedRomReader reader,NativeRoomStream stream,IReadOnlyList<NativeCellPlan> plans)
+    public static byte[] Rewrite(BankedRomReader reader,NativeRoomStream stream,IReadOnlyList<NativeCellPlan> plans,IReadOnlyList<NativeTreePlacement>? trees=null)
     {
         var byOperand=plans.ToLookup(p=>p.StreamOffset);
         var bytes=new List<byte>{stream.Animation,stream.Floor};
@@ -52,6 +52,14 @@ public static class NativeRoomWriter
             }
         }
         if(used!=plans.Count) throw new InvalidDataException("Unmatched native cell plan.");
+        if(trees is not null)
+            foreach(var tree in trees)
+            {
+                if(tree.ObjectId!=0xF5||(tree.Position&15)>7||(tree.Position>>4)>5||
+                    (tree.Position&15)==0||(tree.Position>>4)==0)
+                    throw new InvalidDataException("Invalid appended tree command.");
+                bytes.Add(tree.Position);bytes.Add(tree.ObjectId);
+            }
         bytes.Add(0xFE);
         return bytes.ToArray();
     }

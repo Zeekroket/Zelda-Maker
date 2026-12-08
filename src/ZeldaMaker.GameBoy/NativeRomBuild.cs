@@ -5,6 +5,8 @@ namespace ZeldaMaker.GameBoy;
 public sealed record NativeByteEdit(int Offset,byte Before,byte After);
 public sealed record NativeBuildResult(byte[] Rom,byte[] Ips,int EditedCells,int ChangedBytes);
 public sealed record NativeCellPlan(int StreamOffset,int OverlayOffset,byte Before,byte After,int RunIndex=-1);
+public sealed record NativePlacementPlan(NativeCellPlan? Cell,NativeTreePlacement? Tree,
+    IReadOnlyList<NativeByteEdit> OverlayEdits);
 
 // Guarded ordinary-cell substitution, including cells within native runs. This is a development
 // candidate, not full placement, collision, capacity or gameplay acceptance.
@@ -115,7 +117,7 @@ public static class NativeRomBuild
         foreach(var group in placements.GroupBy(p=>p.Room).OrderBy(g=>g.Key.Room)
             .ThenBy(g=>g.Key.Variant,StringComparer.Ordinal))
         {
-            var plans=new List<NativeCellPlan>();
+            var plans=new List<NativePlacementPlan>();
             foreach(var p in group.OrderBy(p=>p.Anchor.Y).ThenBy(p=>p.Anchor.X))
             {
                 try
@@ -129,11 +131,14 @@ public static class NativeRomBuild
                 }
             }
             if(plans.Count==0) continue;
-            if(plans.Select(p=>p.OverlayOffset).Distinct().Count()!=plans.Count)
+            var overlayEdits=plans.SelectMany(p=>p.OverlayEdits).ToArray();
+            if(overlayEdits.Select(p=>p.Offset).Distinct().Count()!=overlayEdits.Length)
                 throw new InvalidDataException("Multiple edits target the same original cell.");
             var record=renderer.Inventory.Rooms.Single(r=>r.Id==group.Key);
             var stream=record.Stream!;
-            var bytes=NativeRoomWriter.Rewrite(source.Reader,stream,plans);
+            var bytes=NativeRoomWriter.Rewrite(source.Reader,stream,
+                plans.Where(p=>p.Cell is not null).Select(p=>p.Cell!).ToArray(),
+                plans.Where(p=>p.Tree is not null).Select(p=>p.Tree!).ToArray());
             int offset=stream.Start;
             if(bytes.Length>stream.EndExclusive-stream.Start)
             {
@@ -144,9 +149,9 @@ public static class NativeRomBuild
                 tails[stream.Bank]=offset+bytes.Length;
             }
             edits.AddRange(NativeRoomWriter.StorageEdits(source.Reader,record,offset,bytes));
-            foreach(var p in plans) edits.Add(new(p.OverlayOffset,p.Before,p.After));
+            edits.AddRange(overlayEdits);
             rooms.Add(new(record,offset,bytes));
-            cells+=plans.Count;
+            cells+=overlayEdits.Length;
         }
         if(edits.Select(e=>e.Offset).Distinct().Count()!=edits.Count)
             throw new InvalidDataException("Native edit storage overlaps.");
@@ -156,7 +161,7 @@ public static class NativeRomBuild
 
     // Shared read-only placement assessment used by UI and builder.
     // A non-null plan means supported by this limited writer, not gameplay-qualified.
-    public static NativeCellPlan? PlanPlacement(VerifiedRom source,LadxOverworldRenderer renderer,
+    public static NativePlacementPlan? PlanPlacement(VerifiedRom source,LadxOverworldRenderer renderer,
         OverworldAssetCatalog catalog,RoomId roomId,AssetId assetId,Cell anchor)
     {
         if(source.Sha256!=renderer.Inventory.SourceSha256)
@@ -167,23 +172,31 @@ public static class NativeRomBuild
         var context=new AssetRoomContext(roomId.Room,roomId.Variant=="alternate-candidate");
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)
             ??throw new InvalidDataException("Unknown logical asset.");
-        if(asset.Kind==OverworldAssetKind.Macro||!asset.ObservedIn(context)||
-            AssetFootprint.Cells(asset).Count!=1||catalog.Preview(asset,context,0).Frame is null)
-            throw new InvalidDataException("Asset does not have a supported ordinary single-cell graphic/native candidate.");
+        if(!asset.ObservedIn(context)||catalog.Preview(asset,context,0).Frame is null)
+            throw new InvalidDataException("Asset has no resolved graphic in this room.");
         var room=renderer.Inventory.Rooms.Single(r=>r.Id==roomId);
         var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
             renderer.Inventory.Overworld[context.Slot];
         var storage=room.Storage??throw new InvalidDataException("Missing native storage.");
         // Include unresolved bounded room records and entity storage, not
-        // just primary room aliases. No relocation or shared writes yet.
+        // just primary room aliases. Never write shared storage in place.
         bool exclusive=!renderer.Inventory.Rooms.Any(r=>r.Id!=room.Id&&
             (r.Storage?.Overlaps(storage)==true||
              (r.Stream is null&&r.Pointer.DataBank==storage.Bank)))&&
             !renderer.Inventory.EntityStorage.DistinctSpans.Any(s=>s.Overlaps(storage));
         var evidence=NativeFootprintEvidence.Read(renderer,context);
-        return NativeCellReplacement.Plan(room,overlay,evidence,anchor,asset.NativeId,
-            id=>NativeOverworldPhysics.Read(source,id),exclusive,
-            renderer.Inventory.Slots[context.Slot].Entities.Entities);
+        var entities=renderer.Inventory.Slots[context.Slot].Entities.Entities;
+        byte Physics(byte id)=>NativeOverworldPhysics.Read(source,id);
+        if(asset.Macro is not null)
+        {
+            var tree=NativeTreePlacement.Plan(room,overlay,evidence,asset.Macro,anchor,Physics,exclusive,
+                entities,renderer.Inventory.Warps.Where(w=>w.CandidateSlot==room.Slot).ToArray());
+            return new(null,tree,tree.OverlayEdits);
+        }
+        if(AssetFootprint.Cells(asset).Count!=1)
+            throw new InvalidDataException("Asset has no supported ordinary cell binding.");
+        var cell=NativeCellReplacement.Plan(room,overlay,evidence,anchor,asset.NativeId,Physics,exclusive,entities);
+        return cell is null?null:new(cell,null,new[]{new NativeByteEdit(cell.OverlayOffset,cell.Before,cell.After)});
     }
 
     // Lower-level synthetic-testable byte transaction. Header and ROM size

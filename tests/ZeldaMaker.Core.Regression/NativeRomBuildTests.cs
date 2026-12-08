@@ -80,6 +80,33 @@ internal static class NativeRomBuildTests
             Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x100,split))&&
             Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x3FFF,split))&&
             Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x101,split)));
+        // Synthetic base ground/solid tree IDs, preserving the original
+        // object stream and adding one real compound command.
+        var treeCells=Enumerable.Repeat((byte)4,80).ToArray();
+        var treeOverlay=overlay with {Overlay=treeCells};
+        var treeRoom=runRoom with {Stream=runStream with {Floor=4}};
+        var treeEvidence=NativeFootprintEvidence.Analyze(treeCells,Array.Empty<NativeObjectBinding>(),
+            Array.Empty<NativeOverworldMacro>());
+        var macro=new NativeOverworldMacro(0xF5,new(0x24,0),NativeMacroContextRule.UnderlyingObjects,2,
+            new[]{new NativeMacroCell(0,0,new byte[]{32,36}),new NativeMacroCell(1,0,new byte[]{33,37}),
+                new NativeMacroCell(0,1,new byte[]{34,38,40}),new NativeMacroCell(1,1,new byte[]{35,39,41})});
+        byte Physics(byte id)=>(byte)(id>=32?1:0);
+        var tree=NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro,new Cell(3,3),
+            Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        var withTree=NativeRoomWriter.Rewrite(reader,treeRoom.Stream!,Array.Empty<NativeCellPlan>(),new[]{tree});
+        check("native-tree-placement",tree.Position==0x33&&tree.OverlayEdits.Count==4&&
+            tree.OverlayEdits.Select(e=>e.After).SequenceEqual(new byte[]{32,33,34,35})&&
+            tree.OverlayEdits.Select(e=>e.Offset).SequenceEqual(new[]{33,34,43,44}.Select(i=>0x26*0x4000+i))&&
+            withTree[..^3].SequenceEqual(new byte[]{3,4,0x83,0x11,4,0x21,9,0xE0,1,2,3,4})&&
+            withTree[^3..].SequenceEqual(new byte[]{0x33,0xF5,0xFE}));
+        check("native-tree-rejection",Reject(()=>NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro,
+            new Cell(8,3),Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro,new Cell(3,3),
+                Physics,true,new[]{new NativeEntity(0,0x44,1)},Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro,new Cell(3,3),
+                _=>0,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>()))&&
+            Reject(()=>NativeTreePlacement.Plan(treeRoom,treeOverlay,treeEvidence,macro with {Id=0xFD},new Cell(3,3),
+                Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>())));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

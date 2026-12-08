@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     private Point dragOrigin;
     private bool dragging;
     private int scale = 3;
-    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell,PlacementId? Moving), (NativeCellPlan? Plan,string? Error)> nativeAssessment = new();
+    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell,PlacementId? Moving), (NativePlacementPlan? Plan,string? Error)> nativeAssessment = new();
 
     public MainWindow() => InitializeComponent();
 
@@ -731,7 +731,7 @@ public partial class MainWindow : Window
         var asset=row.Asset;
         AssetName.Text=asset.Name;
         GoToAssetRoom.IsEnabled=row.Reference is not null && !row.IsActiveContext;
-        FindNativeTargetButton.IsEnabled=row.IsActiveContext && row.Asset.Kind!=OverworldAssetKind.Macro;
+        FindNativeTargetButton.IsEnabled=row.IsActiveContext;
         AssetPreview.Source=row.Thumbnail;
         AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
             (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
@@ -839,12 +839,12 @@ public partial class MainWindow : Window
         FinishDraft(draft.Place(room,row.Asset.Id,anchor,currentPage));
     }
 
-    private (NativeCellPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell,PlacementId? moving=null)
+    private (NativePlacementPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell,PlacementId? moving=null)
     {
         if(sourceRom is null||renderer is null||catalog is null||project is null) return (null,"No original ROM or project.");
         var key=(room,asset,cell,moving);
         if(nativeAssessment.TryGetValue(key,out var existing)) return existing;
-        (NativeCellPlan? Plan,string? Error) result;
+        (NativePlacementPlan? Plan,string? Error) result;
         try
         {
             var plan=NativeRomBuild.PlanPlacement(sourceRom,renderer,catalog,room,asset,cell);
@@ -861,10 +861,10 @@ public partial class MainWindow : Window
         return result;
     }
 
-    private static string NativeLabel((NativeCellPlan? Plan,string? Error) assessment) =>
+    private static string NativeLabel((NativePlacementPlan? Plan,string? Error) assessment) =>
         assessment.Error is not null?"Native export blocked: "+assessment.Error:
             assessment.Plan is null?"Native export: unchanged original cell.":
-            "Native export: supported native cell candidate; gameplay not yet qualified.";
+            "Native export: supported native placement; gameplay not yet qualified.";
 
     private DraftOperation MoveDraft(Placement placement,Cell anchor)
     {
