@@ -927,6 +927,18 @@ public partial class MainWindow : Window
         if(project is null || draft is null || inspectionCell is not Cell cell) return;
         var placement=draft.Hit(project.Session.CurrentRoom,cell,currentPage);
         if(placement is null) { ErrorStatus.Text="Only draft placements can be removed.";return; }
+        if(NativeOnlyInput.IsChecked==true&&sourceRom is not null&&renderer is not null&&catalog is not null)
+        {
+            try
+            {
+                NativeRomBuild.ValidatePlacements(sourceRom,renderer,catalog,
+                    project.Session.State.Placements.Values.Where(p=>p.Id!=placement.Id));
+            }
+            catch(InvalidDataException ex)
+            {
+                ErrorStatus.Text="Remove blocked: "+ex.Message;return;
+            }
+        }
         FinishDraft(draft.Remove(project.Session.CurrentRoom,placement.Id));
     }
 

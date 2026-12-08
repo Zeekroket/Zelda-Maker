@@ -52,7 +52,8 @@ internal static class NativeRomBuildTests
             NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),4,_=>0,true,Array.Empty<NativeEntity>()) is null);
         var runCells=new byte[80];runCells[11]=runCells[12]=runCells[13]=4;runCells[21]=9;
         var runOverlay=overlay with {Overlay=runCells};
-        var raw=new byte[10*BankedRomReader.BankSize];
+        var raw=new byte[VerifiedRom.Size];
+        raw[9*0x4000+12]=0;raw[9*0x4000+13]=0x41;
         new byte[]{3,0,0x83,0x11,4,0x21,9,0xE0,1,2,3,4,0xFE}.CopyTo(raw,9*0x4000+0x100);
         var reader=new BankedRomReader(raw);
         var runStream=NativeStreams.ReadRoom(reader,9,0x100);
@@ -70,6 +71,15 @@ internal static class NativeRomBuildTests
         var combined=NativeRoomWriter.Rewrite(reader,runStream,new[]{runPlan,endpoint});
         check("native-run-combined",combined.SequenceEqual(new byte[]{3,0,0x82,0x11,9,0x13,4,0x21,9,0xE0,1,2,3,4,0xFE})&&
             Reject(()=>NativeRoomWriter.Rewrite(reader,runStream,new[]{runPlan,runPlan})));
+        var relocated=NativeRomBuild.Apply(raw,NativeRoomWriter.StorageEdits(reader,runRoom,0x3000,split),1);
+        var relocatedReader=new BankedRomReader(relocated.Rom);
+        check("native-room-relocation",relocatedReader.ReadUInt16(9,12)==0x7000&&
+            relocatedReader.CopyBytes(9,0x3000,split.Length).SequenceEqual(split)&&
+            relocatedReader.CopyBytes(9,0x100,13).SequenceEqual(reader.CopyBytes(9,0x100,13))&&
+            NativeStreams.ReadRoom(relocatedReader,9,0x3000).EndExclusive==0x3000+split.Length&&
+            Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x100,split))&&
+            Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x3FFF,split))&&
+            Reject(()=>NativeRoomWriter.StorageEdits(reader,runRoom,0x101,split)));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

@@ -56,19 +56,52 @@ public static class NativeRoomWriter
         return bytes.ToArray();
     }
 
-    // Exact US v1.2 bank-tail capacity, after the final DX dialogue and
-    // Angler's Tunnel door routine respectively. See pinned disassembly
+    // Encode the verified room pointer and stream transaction. The caller
+    // selects a bounded, independently verified destination.
+    public static IReadOnlyList<NativeByteEdit> StorageEdits(BankedRomReader reader,
+        NativeRoomRecord record,int offset,byte[] bytes)
+    {
+        var stream=record.Stream??throw new InvalidDataException("Missing room stream.");
+        var pointer=record.Pointer.Location;
+        if(record.Pointer.DataBank!=stream.Bank||
+            reader.ReadUInt16(pointer.Bank,pointer.Offset)!=record.Pointer.Address||
+            record.Pointer.Address!=0x4000+stream.Start)
+            throw new InvalidDataException("Original room pointer mismatch.");
+        if(offset<0||bytes.Length>BankedRomReader.BankSize-offset||
+            (offset==stream.Start&&bytes.Length>stream.EndExclusive-stream.Start))
+            throw new InvalidDataException("Room stream exceeds its allocation.");
+        var edits=new List<NativeByteEdit>();
+        if(offset!=stream.Start)
+        {
+            // No in-place overwrite of another allocation. The revision
+            // guard establishes capacity; this is its per-room byte check.
+            if(reader.CopyBytes(stream.Bank,offset,bytes.Length).Any(b=>b!=0))
+                throw new InvalidDataException("Relocation destination is not empty.");
+            Add(pointer.Bank,pointer.Offset,(byte)offset);
+            Add(pointer.Bank,pointer.Offset+1,(byte)((offset+0x4000)>>8));
+        }
+        for(int i=0;i<bytes.Length;i++) Add(stream.Bank,offset+i,bytes[i]);
+        return edits.AsReadOnly();
+
+        void Add(int bank,int at,byte value)
+        {
+            byte before=reader.ReadByte(bank,at);
+            if(before!=value) edits.Add(new(bank*BankedRomReader.BankSize+at,before,value));
+        }
+    }
+
+    // Exact US v1.2 bank-tail capacity after the Angler's Tunnel door
+    // routine. See pinned disassembly
     // main.asm and local revision reconciliation in TESTING.md.
     // Do not infer free storage from arbitrary runs of zero bytes.
     public static int VerifiedTail(VerifiedRom source,NativeInventory inventory,int bank)
     {
         if(source.Sha256!=inventory.SourceSha256) throw new InvalidDataException("Source mismatch.");
-        int start=bank switch {0x09=>0x3FB7,0x1A=>0x3199,
-            _=>throw new InvalidDataException("No verified relocation capacity in this bank.")};
-        if(bank==0x09 && !inventory.Dialogues.Any(d=>d.Storage.Bank==bank&&d.Storage.EndExclusive==start))
-            throw new InvalidDataException("DX dialogue boundary mismatch.");
-        if(bank==0x1A && (source.Reader.ReadByte(bank,start-3)!=0x70||
-            source.Reader.ReadByte(bank,start-2)!=0xC1||source.Reader.ReadByte(bank,start-1)!=0xC9))
+        if(bank!=0x1A)
+            throw new InvalidDataException("No verified relocation capacity in this room bank.");
+        const int start=0x3199;
+        if(source.Reader.ReadByte(bank,start-3)!=0x70||
+            source.Reader.ReadByte(bank,start-2)!=0xC1||source.Reader.ReadByte(bank,start-1)!=0xC9)
             throw new InvalidDataException("Final native routine boundary mismatch.");
         var span=new NativeSpan(bank,start,BankedRomReader.BankSize);
         if(inventory.Rooms.Any(r=>r.Storage?.Overlaps(span)==true||(r.Stream is null&&r.Pointer.DataBank==bank))||

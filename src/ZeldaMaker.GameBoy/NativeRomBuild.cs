@@ -142,14 +142,8 @@ public static class NativeRomBuild
                 if(bytes.Length>BankedRomReader.BankSize-offset)
                     throw new InvalidDataException($"Room {record.Slot:X2}: insufficient verified room storage.");
                 tails[stream.Bank]=offset+bytes.Length;
-                var pointer=record.Pointer.Location;
-                if(source.Reader.ReadUInt16(pointer.Bank,pointer.Offset)!=record.Pointer.Address||
-                    record.Pointer.Address!=0x4000+stream.Start)
-                    throw new InvalidDataException("Original room pointer changed.");
-                Add(pointer.Bank,pointer.Offset,(byte)offset);
-                Add(pointer.Bank,pointer.Offset+1,(byte)((offset+0x4000)>>8));
             }
-            for(int i=0;i<bytes.Length;i++) Add(stream.Bank,offset+i,bytes[i]);
+            edits.AddRange(NativeRoomWriter.StorageEdits(source.Reader,record,offset,bytes));
             foreach(var p in plans) edits.Add(new(p.OverlayOffset,p.Before,p.After));
             rooms.Add(new(record,offset,bytes));
             cells+=plans.Count;
@@ -158,11 +152,6 @@ public static class NativeRomBuild
             throw new InvalidDataException("Native edit storage overlaps.");
         return new(edits,rooms,cells);
 
-        void Add(int bank,int offset,byte value)
-        {
-            byte before=source.Reader.ReadByte(bank,offset);
-            if(before!=value) edits.Add(new(bank*BankedRomReader.BankSize+offset,before,value));
-        }
     }
 
     // Shared read-only placement assessment used by UI and builder.
