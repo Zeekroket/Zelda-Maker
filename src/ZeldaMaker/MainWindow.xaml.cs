@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     private Point dragOrigin;
     private bool dragging;
     private int scale = 3;
-    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell), (NativeCellPlan? Plan,string? Error)> nativeAssessment = new();
+    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell,PlacementId? Moving), (NativeCellPlan? Plan,string? Error)> nativeAssessment = new();
 
     public MainWindow() => InitializeComponent();
 
@@ -759,7 +759,7 @@ public partial class MainWindow : Window
                 ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
             {
                 var moveError=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
-                var native=AssessNative(moving.Asset,moving.Room,destination);
+                var native=AssessNative(moving.Asset,moving.Room,destination,moving.Id);
                 NativeEditStatus.Text=NativeLabel(native);
                 if(NativeOnlyInput.IsChecked==true) moveError??=native.Error;
                 RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),moveError is null);
@@ -839,13 +839,21 @@ public partial class MainWindow : Window
         FinishDraft(draft.Place(room,row.Asset.Id,anchor,currentPage));
     }
 
-    private (NativeCellPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell)
+    private (NativeCellPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell,PlacementId? moving=null)
     {
-        if(sourceRom is null||renderer is null||catalog is null) return (null,"No original ROM.");
-        var key=(room,asset,cell);
+        if(sourceRom is null||renderer is null||catalog is null||project is null) return (null,"No original ROM or project.");
+        var key=(room,asset,cell,moving);
         if(nativeAssessment.TryGetValue(key,out var existing)) return existing;
         (NativeCellPlan? Plan,string? Error) result;
-        try { result=(NativeRomBuild.PlanPlacement(sourceRom,renderer,catalog,room,asset,cell),null); }
+        try
+        {
+            var plan=NativeRomBuild.PlanPlacement(sourceRom,renderer,catalog,room,asset,cell);
+            var placements=project.Session.State.Placements.Values.Where(p=>p.Id!=moving&&
+                !(p.Room==room&&p.Anchor==cell)).Append(new Placement(
+                    moving??new PlacementId(Guid.NewGuid()),asset,room,cell));
+            NativeRomBuild.ValidatePlacements(sourceRom,renderer,catalog,placements);
+            result=(plan,null);
+        }
         catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException)
         { result=(null,ex.Message); }
         if(nativeAssessment.Count>=4096) nativeAssessment.Clear();
@@ -856,11 +864,11 @@ public partial class MainWindow : Window
     private static string NativeLabel((NativeCellPlan? Plan,string? Error) assessment) =>
         assessment.Error is not null?"Native export blocked: "+assessment.Error:
             assessment.Plan is null?"Native export: unchanged original cell.":
-            "Native export: supported direct-cell candidate; gameplay not yet qualified.";
+            "Native export: supported native cell candidate; gameplay not yet qualified.";
 
     private DraftOperation MoveDraft(Placement placement,Cell anchor)
     {
-        var native=AssessNative(placement.Asset,placement.Room,anchor);
+        var native=AssessNative(placement.Asset,placement.Room,anchor,placement.Id);
         if(NativeOnlyInput.IsChecked==true&&native.Error is not null)
             return new(EditResult.InvalidChange,native.Error);
         return draft!.Move(placement.Room,placement.Id,anchor,currentPage);
@@ -894,6 +902,7 @@ public partial class MainWindow : Window
     private void RefreshDraftFrame()
     {
         if(draft is null || project is null || originalFrame is null) return;
+        nativeAssessment.Clear();
         frame=draft.Compose(project.Session.CurrentRoom,originalFrame,currentPage);
         Present(frame,VisualTreeHelper.GetDpi(RoomImage),scale);
         UpdateInspection();

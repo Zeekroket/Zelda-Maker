@@ -16,7 +16,7 @@
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
       <TextBlock Text="Maker workspace • development • 0.1.0-dev" Margin="0,6,0,12"/>
-      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native development output supports verified direct-cell candidates only; other edits remain blocked." TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native development output supports supported native cell candidates only; other edits remain blocked." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
       <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>

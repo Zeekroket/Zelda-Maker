@@ -4,9 +4,9 @@ namespace ZeldaMaker.GameBoy;
 
 public sealed record NativeByteEdit(int Offset,byte Before,byte After);
 public sealed record NativeBuildResult(byte[] Rom,byte[] Ips,int EditedCells,int ChangedBytes);
-public sealed record NativeCellPlan(int StreamOffset,int OverlayOffset,byte Before,byte After);
+public sealed record NativeCellPlan(int StreamOffset,int OverlayOffset,byte Before,byte After,int RunIndex=-1);
 
-// Initial guarded same-size native substitution. This is a development
+// Guarded ordinary-cell substitution, including cells within native runs. This is a development
 // candidate, not full placement, collision, capacity or gameplay acceptance.
 public static class NativeCellReplacement
 {
@@ -39,25 +39,34 @@ public static class NativeCellReplacement
         if(evidence.Commands.Any(c=>c.Cells.Count==0))
             throw new InvalidDataException("Room contains an unresolved object footprint.");
         var owners=evidence.At(anchor.X,anchor.Y);
-        if(owners.Count!=1 || !Direct(owners[0],before))
-            throw new InvalidDataException("Target does not have one matching authored single-cell command.");
-        // A replacement must have an independently observed direct binding
-        // in this same native room variant, not just a graphic ID match.
-        if(!evidence.Commands.Any(c=>Direct(c,replacement)&&
-            evidence.At(c.Cells[0].X,c.Cells[0].Y).Count==1))
-            throw new InvalidDataException("Replacement has no independent direct binding in this room.");
+        bool Unique(NativeCommandFootprint c,byte id) =>
+            OrdinaryBinding(c,id) && c.Cells.All(p=>evidence.At(p.X,p.Y).Count==1);
+        if(owners.Count!=1 || !Unique(owners[0],before))
+            throw new InvalidDataException("Target has no unique matching ordinary native command.");
+        if(!evidence.Commands.Any(c=>Unique(c,replacement)))
+            throw new InvalidDataException("Replacement has no independent ordinary binding in this room.");
         var command=owners[0].Binding.Command;
-        if(command.Offset<room.Stream.Start+2||command.Offset+2>=room.Stream.EndExclusive)
+        if(command.Offset<room.Stream.Start+2||command.Offset+command.Length>=room.Stream.EndExclusive)
             throw new InvalidDataException("Native command is outside the verified stream.");
-        return new(room.Stream.Bank*BankedRomReader.BankSize+command.Offset+1,
+        int runIndex=command.Kind==NativeCommandKind.Object?-1:
+            owners[0].Cells.ToList().FindIndex(c=>c.X==anchor.X&&c.Y==anchor.Y);
+        return new(room.Stream.Bank*BankedRomReader.BankSize+command.Offset+command.Length-1,
             overlay.OverlayStorage.Bank*BankedRomReader.BankSize+overlay.OverlayStorage.Start+index,
-            before,replacement);
+            before,replacement,runIndex);
     }
 
-    private static bool Direct(NativeCommandFootprint candidate,byte id) =>
-        candidate.Binding.Command.Kind==NativeCommandKind.Object &&
-        candidate.Binding.Command.Length==2&&candidate.Binding.Id.Value==id&&
-        candidate.Binding.Command.Operand1==id&&candidate.Cells.Count==1&&candidate.CompleteMatch;
+    private static bool OrdinaryBinding(NativeCommandFootprint candidate,byte id)
+    {
+        if(candidate.Binding.Id.Value!=id||!candidate.CompleteMatch||!Ordinary(id)) return false;
+        var command=candidate.Binding.Command;
+        return command.Kind switch
+        {
+            NativeCommandKind.Object=>command.Length==2&&command.Operand1==id&&candidate.Cells.Count==1,
+            NativeCommandKind.HorizontalRun or NativeCommandKind.VerticalRun=>
+                command.Length==3&&command.Operand2==id&&candidate.Cells.Count==(command.Opcode&15),
+            _=>false
+        };
+    }
 }
 
 public static class NativeRomBuild
@@ -70,38 +79,90 @@ public static class NativeRomBuild
             throw new InvalidDataException("Project and renderer do not match exact original ROM.");
         var original=Enumerable.Range(0,source.Reader.BankCount)
             .SelectMany(bank=>source.Reader.CopyBytes(bank,0,BankedRomReader.BankSize)).ToArray();
-        var edits=new List<NativeByteEdit>();
-        var verification=new List<(NativeRoomRecord Room,NativeCellPlan Plan)>();
-        foreach(var p in project.Session.State.Placements.Values.OrderBy(p=>p.Room.Room)
-            .ThenBy(p=>p.Room.Variant,StringComparer.Ordinal).ThenBy(p=>p.Anchor.Y).ThenBy(p=>p.Anchor.X))
-        {
-            NativeCellPlan? plan;
-            try { plan=PlanPlacement(source,renderer,catalog,p.Room,p.Asset,p.Anchor); }
-            catch(InvalidDataException ex)
-            {
-                throw new InvalidDataException($"Room {p.Room.Room:X2}, cell {p.Anchor.X},{p.Anchor.Y}: {ex.Message}",ex);
-            }
-            if(plan is null) continue;
-            edits.Add(new(plan.StreamOffset,plan.Before,plan.After));
-            edits.Add(new(plan.OverlayOffset,plan.Before,plan.After));
-            verification.Add((renderer.Inventory.Rooms.Single(r=>r.Id==p.Room),plan));
-        }
-        var result=Apply(original,edits,verification.Count);
+        var plan=PlanEdits(source,renderer,catalog,project.Session.State.Placements.Values);
+        var result=Apply(original,plan.Edits,plan.Cells);
         var candidateReader=new BankedRomReader(result.Rom);
-        foreach(var item in verification)
+        foreach(var room in plan.Rooms)
         {
-            var stream=item.Room.Stream!;
-            var parsed=NativeStreams.ReadRoom(candidateReader,stream.Bank,stream.Start);
-            if(parsed.EndExclusive!=stream.EndExclusive||parsed.Commands.Count!=stream.Commands.Count||
-                parsed.Animation!=stream.Animation||parsed.Floor!=stream.Floor)
-                throw new InvalidDataException("Native stream framing changed.");
-            int offset=item.Plan.StreamOffset-stream.Bank*BankedRomReader.BankSize-1;
-            if(parsed.Commands.Single(c=>c.Offset==offset).Operand1!=item.Plan.After)
-                throw new InvalidDataException("Native command round-trip failed.");
-            if(result.Rom[item.Plan.OverlayOffset]!=item.Plan.After)
-                throw new InvalidDataException("Native overlay round-trip failed.");
+            var stream=NativeStreams.ReadRoom(candidateReader,room.Record.Stream!.Bank,room.Offset);
+            var pointer=room.Record.Pointer.Location;
+            if(stream.EndExclusive!=room.Offset+room.Bytes.Length||
+                stream.Animation!=room.Record.Stream.Animation||stream.Floor!=room.Record.Stream.Floor||
+                !candidateReader.CopyBytes(stream.Bank,room.Offset,room.Bytes.Length).SequenceEqual(room.Bytes)||
+                candidateReader.ReadUInt16(pointer.Bank,pointer.Offset)!=0x4000+room.Offset)
+                throw new InvalidDataException("Native room round-trip failed.");
         }
+        foreach(var edit in plan.Edits)
+            if(result.Rom[edit.Offset]!=edit.After)
+                throw new InvalidDataException("Native edit round-trip failed.");
         return result;
+    }
+
+    private sealed record RoomWrite(NativeRoomRecord Record,int Offset,byte[] Bytes);
+    private sealed record BuildPlan(List<NativeByteEdit> Edits,List<RoomWrite> Rooms,int Cells);
+
+    public static void ValidatePlacements(VerifiedRom source,LadxOverworldRenderer renderer,
+        OverworldAssetCatalog catalog,IEnumerable<Placement> placements) =>
+        _=PlanEdits(source,renderer,catalog,placements);
+
+    private static BuildPlan PlanEdits(VerifiedRom source,LadxOverworldRenderer renderer,
+        OverworldAssetCatalog catalog,IEnumerable<Placement> placements)
+    {
+        var edits=new List<NativeByteEdit>();
+        var rooms=new List<RoomWrite>();
+        int cells=0;
+        var tails=new Dictionary<int,int>();
+        foreach(var group in placements.GroupBy(p=>p.Room).OrderBy(g=>g.Key.Room)
+            .ThenBy(g=>g.Key.Variant,StringComparer.Ordinal))
+        {
+            var plans=new List<NativeCellPlan>();
+            foreach(var p in group.OrderBy(p=>p.Anchor.Y).ThenBy(p=>p.Anchor.X))
+            {
+                try
+                {
+                    var plan=PlanPlacement(source,renderer,catalog,p.Room,p.Asset,p.Anchor);
+                    if(plan is not null) plans.Add(plan);
+                }
+                catch(InvalidDataException ex)
+                {
+                    throw new InvalidDataException($"Room {p.Room.Room:X2}, cell {p.Anchor.X},{p.Anchor.Y}: {ex.Message}",ex);
+                }
+            }
+            if(plans.Count==0) continue;
+            if(plans.Select(p=>p.OverlayOffset).Distinct().Count()!=plans.Count)
+                throw new InvalidDataException("Multiple edits target the same original cell.");
+            var record=renderer.Inventory.Rooms.Single(r=>r.Id==group.Key);
+            var stream=record.Stream!;
+            var bytes=NativeRoomWriter.Rewrite(source.Reader,stream,plans);
+            int offset=stream.Start;
+            if(bytes.Length>stream.EndExclusive-stream.Start)
+            {
+                if(!tails.TryGetValue(stream.Bank,out offset))
+                    offset=NativeRoomWriter.VerifiedTail(source,renderer.Inventory,stream.Bank);
+                if(bytes.Length>BankedRomReader.BankSize-offset)
+                    throw new InvalidDataException($"Room {record.Slot:X2}: insufficient verified room storage.");
+                tails[stream.Bank]=offset+bytes.Length;
+                var pointer=record.Pointer.Location;
+                if(source.Reader.ReadUInt16(pointer.Bank,pointer.Offset)!=record.Pointer.Address||
+                    record.Pointer.Address!=0x4000+stream.Start)
+                    throw new InvalidDataException("Original room pointer changed.");
+                Add(pointer.Bank,pointer.Offset,(byte)offset);
+                Add(pointer.Bank,pointer.Offset+1,(byte)((offset+0x4000)>>8));
+            }
+            for(int i=0;i<bytes.Length;i++) Add(stream.Bank,offset+i,bytes[i]);
+            foreach(var p in plans) edits.Add(new(p.OverlayOffset,p.Before,p.After));
+            rooms.Add(new(record,offset,bytes));
+            cells+=plans.Count;
+        }
+        if(edits.Select(e=>e.Offset).Distinct().Count()!=edits.Count)
+            throw new InvalidDataException("Native edit storage overlaps.");
+        return new(edits,rooms,cells);
+
+        void Add(int bank,int offset,byte value)
+        {
+            byte before=source.Reader.ReadByte(bank,offset);
+            if(before!=value) edits.Add(new(bank*BankedRomReader.BankSize+offset,before,value));
+        }
     }
 
     // Shared read-only placement assessment used by UI and builder.
@@ -119,7 +180,7 @@ public static class NativeRomBuild
             ??throw new InvalidDataException("Unknown logical asset.");
         if(asset.Kind==OverworldAssetKind.Macro||!asset.ObservedIn(context)||
             AssetFootprint.Cells(asset).Count!=1||catalog.Preview(asset,context,0).Frame is null)
-            throw new InvalidDataException("Asset does not have a supported direct graphic/native candidate.");
+            throw new InvalidDataException("Asset does not have a supported ordinary single-cell graphic/native candidate.");
         var room=renderer.Inventory.Rooms.Single(r=>r.Id==roomId);
         var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
             renderer.Inventory.Overworld[context.Slot];

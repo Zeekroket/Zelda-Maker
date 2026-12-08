@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Edit individual cells inside ordinary native object runs, with bounded room relocation when necessary and shared project-wide export preflight.
+
 - Show native export eligibility before editing, default to native-supported edits, and locate a supported target for the selected asset. Explicit visual-only mode remains available.
 
 - Configure an existing local SameBoy executable and use Build & Play for supported development ROM candidates; retry the last verified build without discarding it on launch failure.
