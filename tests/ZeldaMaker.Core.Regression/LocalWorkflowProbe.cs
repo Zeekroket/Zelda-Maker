@@ -54,7 +54,11 @@ internal static class LocalWorkflowProbe
                         try
                         {
                             if(editor.Place(room,asset.Id,anchor,0).Result!=EditResult.Applied) continue;
+                            var plan=NativeRomBuild.PlanPlacement(source,renderer,catalog,room,asset.Id,anchor);
+                            if(plan is null) continue;
                             var result=NativeRomBuild.Build(source,renderer,catalog,project);
+                            Require(result.Rom[plan.StreamOffset]==plan.After&&result.Rom[plan.OverlayOffset]==plan.After,
+                                "shared native plan matches build");
                             if(result.EditedCells!=1) continue;
                             editor.ValidateRestoredState();
                             var baseFrame=renderer.RenderNativeRoom(slot,0).CompleteFrame();

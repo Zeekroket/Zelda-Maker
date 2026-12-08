@@ -28,7 +28,7 @@ public static class NativeCellReplacement
         byte before=overlay.Overlay[index];
         if(before==replacement) return null;
         if(!Ordinary(before)||!Ordinary(replacement))
-            throw new InvalidDataException("Stateful, macro or entrance object requires its native editing rule.");
+            throw new InvalidDataException("This overlay ID has no supported ordinary native single-cell editing rule (stateful, macro-range or entrance ID).");
         byte oldPhysics=physics(before),newPhysics=physics(replacement);
         if(oldPhysics!=newPhysics||oldPhysics is not(0 or 1))
             throw new InvalidDataException("Only matching ordinary ground/solid physics is supported by this initial native writer.");
@@ -75,33 +75,16 @@ public static class NativeRomBuild
         foreach(var p in project.Session.State.Placements.Values.OrderBy(p=>p.Room.Room)
             .ThenBy(p=>p.Room.Variant,StringComparer.Ordinal).ThenBy(p=>p.Anchor.Y).ThenBy(p=>p.Anchor.X))
         {
-            if(p.Room.Map!="overworld"||(uint)p.Room.Room>=256||
-                p.Room.Variant is not("primary" or "alternate-candidate"))
-                throw new InvalidDataException("Unsupported native room identity.");
-            var context=new AssetRoomContext(p.Room.Room,p.Room.Variant=="alternate-candidate");
-            var asset=catalog.Assets.SingleOrDefault(a=>a.Id==p.Asset)
-                ??throw new InvalidDataException("Unknown logical asset.");
-            if(asset.Kind==OverworldAssetKind.Macro||!asset.ObservedIn(context)||
-                AssetFootprint.Cells(asset).Count!=1||catalog.Preview(asset,context,0).Frame is null)
-                throw new InvalidDataException("Asset does not have a supported direct graphic/native candidate.");
-            var room=renderer.Inventory.Rooms.Single(r=>r.Id==p.Room);
-            var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
-                renderer.Inventory.Overworld[context.Slot];
-            var storage=room.Storage??throw new InvalidDataException("Missing native storage.");
-            // Include unresolved bounded room records and entity storage, not
-            // just primary room aliases. No relocation or shared writes yet.
-            bool exclusive=!renderer.Inventory.Rooms.Any(r=>r.Id!=room.Id&&
-                (r.Storage?.Overlaps(storage)==true||
-                 (r.Stream is null&&r.Pointer.DataBank==storage.Bank)))&&
-                !renderer.Inventory.EntityStorage.DistinctSpans.Any(s=>s.Overlaps(storage));
-            var evidence=NativeFootprintEvidence.Read(renderer,context);
-            var plan=NativeCellReplacement.Plan(room,overlay,evidence,p.Anchor,asset.NativeId,
-                id=>NativeOverworldPhysics.Read(source,id),exclusive,
-                renderer.Inventory.Slots[context.Slot].Entities.Entities);
+            NativeCellPlan? plan;
+            try { plan=PlanPlacement(source,renderer,catalog,p.Room,p.Asset,p.Anchor); }
+            catch(InvalidDataException ex)
+            {
+                throw new InvalidDataException($"Room {p.Room.Room:X2}, cell {p.Anchor.X},{p.Anchor.Y}: {ex.Message}",ex);
+            }
             if(plan is null) continue;
             edits.Add(new(plan.StreamOffset,plan.Before,plan.After));
             edits.Add(new(plan.OverlayOffset,plan.Before,plan.After));
-            verification.Add((room,plan));
+            verification.Add((renderer.Inventory.Rooms.Single(r=>r.Id==p.Room),plan));
         }
         var result=Apply(original,edits,verification.Count);
         var candidateReader=new BankedRomReader(result.Rom);
@@ -119,6 +102,38 @@ public static class NativeRomBuild
                 throw new InvalidDataException("Native overlay round-trip failed.");
         }
         return result;
+    }
+
+    // Shared read-only placement assessment used by UI and builder.
+    // A non-null plan means supported by this limited writer, not gameplay-qualified.
+    public static NativeCellPlan? PlanPlacement(VerifiedRom source,LadxOverworldRenderer renderer,
+        OverworldAssetCatalog catalog,RoomId roomId,AssetId assetId,Cell anchor)
+    {
+        if(source.Sha256!=renderer.Inventory.SourceSha256)
+            throw new InvalidDataException("Renderer does not match exact original ROM.");
+        if(roomId.Map!="overworld"||(uint)p.Room.Room>=256||
+            p.Room.Variant is not("primary" or "alternate-candidate"))
+            throw new InvalidDataException("Unsupported native room identity.");
+        var context=new AssetRoomContext(p.Room.Room,p.Room.Variant=="alternate-candidate");
+        var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)
+            ??throw new InvalidDataException("Unknown logical asset.");
+        if(asset.Kind==OverworldAssetKind.Macro||!asset.ObservedIn(context)||
+            AssetFootprint.Cells(asset).Count!=1||catalog.Preview(asset,context,0).Frame is null)
+            throw new InvalidDataException("Asset does not have a supported direct graphic/native candidate.");
+        var room=renderer.Inventory.Rooms.Single(r=>r.Id==p.Room);
+        var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
+            renderer.Inventory.Overworld[context.Slot];
+        var storage=room.Storage??throw new InvalidDataException("Missing native storage.");
+        // Include unresolved bounded room records and entity storage, not
+        // just primary room aliases. No relocation or shared writes yet.
+        bool exclusive=!renderer.Inventory.Rooms.Any(r=>r.Id!=room.Id&&
+            (r.Storage?.Overlaps(storage)==true||
+             (r.Stream is null&&r.Pointer.DataBank==storage.Bank)))&&
+            !renderer.Inventory.EntityStorage.DistinctSpans.Any(s=>s.Overlaps(storage));
+        var evidence=NativeFootprintEvidence.Read(renderer,context);
+        return NativeCellReplacement.Plan(room,overlay,evidence,anchor,asset.NativeId,
+            id=>NativeOverworldPhysics.Read(source,id),exclusive,
+            renderer.Inventory.Slots[context.Slot].Entities.Entities);
     }
 
     // Lower-level synthetic-testable byte transaction. Header and ROM size

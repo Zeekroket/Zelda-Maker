@@ -62,8 +62,11 @@
         <ComboBoxItem Content="3x"/>
         <ComboBoxItem Content="4x"/>
       </ComboBox>
-      <CheckBox x:Name="EditDraftInput" Content="Edit visual draft" IsEnabled="False"
+      <CheckBox x:Name="EditDraftInput" Content="Edit" IsEnabled="False"
         Checked="Footprint_Changed" Unchecked="Footprint_Changed" Margin="12,0,0,4" VerticalAlignment="Center"/>
+      <CheckBox x:Name="NativeOnlyInput" Content="Native edits only" IsChecked="True"
+        Checked="Footprint_Changed" Unchecked="Footprint_Changed" Margin="4,0,8,4" VerticalAlignment="Center"
+        ToolTip="Block edits not supported by the current native writer. Uncheck to allow visual-only drafts."/>
       <Button x:Name="UndoDraft" Content="Undo" IsEnabled="False" Click="Undo_Click" Padding="8,4" Margin="4,0,0,4"/>
       <Button x:Name="RedoDraft" Content="Redo" IsEnabled="False" Click="Redo_Click" Padding="8,4" Margin="4,0,0,4"/>
       <Button x:Name="RemoveDraft" Content="Remove draft" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
@@ -139,6 +142,8 @@
             AutomationProperties.Name="Selected asset graphic"/>
           <Button x:Name="GoToAssetRoom" Content="Open reference room" IsEnabled="False"
             Click="GoToAssetRoom_Click" Margin="0,6,0,6"/>
+          <Button x:Name="FindNativeTargetButton" Content="Find native target" IsEnabled="False"
+            Click="FindNativeTarget_Click" Margin="0,0,0,6"/>
           <TextBlock x:Name="AssetDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="AssetLimitations" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="NativeCellDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -151,6 +156,7 @@
       <TextBlock x:Name="PresentationStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="CellStatus" Text="Cell: —"/>
       <TextBlock x:Name="FootprintStatus" TextWrapping="Wrap"/>
+      <TextBlock x:Name="NativeEditStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="ErrorStatus" TextWrapping="Wrap"/>
     </StackPanel>
     <Button Grid.Row="4" Content="Close" HorizontalAlignment="Right"

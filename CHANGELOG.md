@@ -2,6 +2,8 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Show native export eligibility before editing, default to native-supported edits, and locate a supported target for the selected asset. Explicit visual-only mode remains available.
+
 - Configure an existing local SameBoy executable and use Build & Play for supported development ROM candidates; retry the last verified build without discarding it on launch failure.
 
 - Build and export native development ROM/IPS candidates for byte-identical no-op and guarded same-size direct-cell substitutions; unsupported edits block export.

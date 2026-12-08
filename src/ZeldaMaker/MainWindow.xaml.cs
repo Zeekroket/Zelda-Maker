@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private Point dragOrigin;
     private bool dragging;
     private int scale = 3;
+    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell), (NativeCellPlan? Plan,string? Error)> nativeAssessment = new();
 
     public MainWindow() => InitializeComponent();
 
@@ -159,9 +160,11 @@ public partial class MainWindow : Window
         _=nextDraft.Compose(room,baseFrame,page);
         _=NativeFootprintEvidence.Read(nextRenderer,new AssetRoomContext(room.Room,alternate));
         renderer=nextRenderer;catalog=nextCatalog;sourceRom=rom;sourcePath=Path.GetFullPath(path);
+        nativeAssessment.Clear();
         project=next;draft=nextDraft;openedProject=file;
         lastBuild=null;RetryPlayButton.IsEnabled=false;
         EditDraftInput.IsChecked=false;EditDraftInput.IsEnabled=true;
+        NativeOnlyInput.IsChecked=true;
         FootprintInput.IsChecked=false;
         ZoomInput.SelectedIndex=zoom-1;
         GridInput.IsChecked=grid;
@@ -529,7 +532,7 @@ public partial class MainWindow : Window
         if(moved && inside && project is not null && draft is not null &&
             GraphicDraftEditor.TryDragAnchor(placement.Anchor,grabbed,new Cell(x,y),out var anchor))
         {
-            var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+            var result=MoveDraft(placement,anchor);
             if(result.Result==EditResult.Applied) inspectionCell=new Cell(x,y);
             FinishDraft(result);
         }
@@ -608,7 +611,7 @@ public partial class MainWindow : Window
                 var placement=draft.Hit(project.Session.CurrentRoom,inspectionCell,currentPage);
                 if(placement is not null && OverworldNavigation.TryMoveCell(placement.Anchor,direction,out var anchor))
                 {
-                    var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+                    var result=MoveDraft(placement,anchor);
                     if(result.Result==EditResult.Applied &&
                         OverworldNavigation.TryMoveCell(inspectionCell,direction,out var moved)) inspectionCell=moved;
                     FinishDraft(result);
@@ -717,6 +720,7 @@ public partial class MainWindow : Window
         AssetDetails.Text="";
         AssetLimitations.Text="";
         GoToAssetRoom.IsEnabled=false;
+        FindNativeTargetButton.IsEnabled=false;
         UpdateFootprint();
     }
 
@@ -727,6 +731,7 @@ public partial class MainWindow : Window
         var asset=row.Asset;
         AssetName.Text=asset.Name;
         GoToAssetRoom.IsEnabled=row.Reference is not null && !row.IsActiveContext;
+        FindNativeTargetButton.IsEnabled=row.IsActiveContext && row.Asset.Kind!=OverworldAssetKind.Macro;
         AssetPreview.Source=row.Thumbnail;
         AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
             (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
@@ -745,7 +750,8 @@ public partial class MainWindow : Window
 
     private void UpdateFootprint()
     {
-        if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null) return;
+        if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null || NativeEditStatus is null) return;
+        NativeEditStatus.Text="";
         if(dragging && draggedPlacement is Placement moving && grabbedCell is Cell grabbed &&
             project is not null && draft is not null)
         {
@@ -753,6 +759,9 @@ public partial class MainWindow : Window
                 ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
             {
                 var moveError=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
+                var native=AssessNative(moving.Asset,moving.Room,destination);
+                NativeEditStatus.Text=NativeLabel(native);
+                if(NativeOnlyInput.IsChecked==true) moveError??=native.Error;
                 RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),moveError is null);
                 FootprintStatus.Text=moveError??"Move visual draft here; release to commit.";
             }
@@ -776,10 +785,16 @@ public partial class MainWindow : Window
         var graphic=row.IsActiveContext?row.Thumbnail:null;
         string? error=EditDraftInput?.IsChecked==true && project is not null && draft is not null
             ?draft.PlaceError(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage):null;
+        if(project is not null)
+        {
+            var native=AssessNative(row.Asset.Id,project.Session.CurrentRoom,anchor);
+            NativeEditStatus.Text=NativeLabel(native);
+            if(NativeOnlyInput.IsChecked==true) error??=native.Error;
+        }
         RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits&&error is null&&graphic is not null);
         FootprintStatus.Text=error??(cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
             !row.IsActiveContext?"Reference asset: current-room appearance unverified.":
-            "Graphic footprint fits; visual draft only. Native placement and collision are not yet qualified.");
+            "Graphic footprint fits; see native export status below.");
     }
 
     private void UpdateProjectStatus()
@@ -817,7 +832,57 @@ public partial class MainWindow : Window
     {
         if(draft is null || project is null || CatalogList.SelectedItem is not CatalogRow row)
         { ErrorStatus.Text="Select a contextual graphic candidate first.";return; }
-        FinishDraft(draft.Place(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage));
+        var room=project.Session.CurrentRoom;
+        var native=AssessNative(row.Asset.Id,room,anchor);
+        if(NativeOnlyInput.IsChecked==true&&native.Error is not null)
+        { ErrorStatus.Text="Edit blocked: "+native.Error;return; }
+        FinishDraft(draft.Place(room,row.Asset.Id,anchor,currentPage));
+    }
+
+    private (NativeCellPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell)
+    {
+        if(sourceRom is null||renderer is null||catalog is null) return (null,"No original ROM.");
+        var key=(room,asset,cell);
+        if(nativeAssessment.TryGetValue(key,out var existing)) return existing;
+        (NativeCellPlan? Plan,string? Error) result;
+        try { result=(NativeRomBuild.PlanPlacement(sourceRom,renderer,catalog,room,asset,cell),null); }
+        catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        { result=(null,ex.Message); }
+        if(nativeAssessment.Count>=4096) nativeAssessment.Clear();
+        nativeAssessment[key]=result;
+        return result;
+    }
+
+    private static string NativeLabel((NativeCellPlan? Plan,string? Error) assessment) =>
+        assessment.Error is not null?"Native export blocked: "+assessment.Error:
+            assessment.Plan is null?"Native export: unchanged original cell.":
+            "Native export: supported direct-cell candidate; gameplay not yet qualified.";
+
+    private DraftOperation MoveDraft(Placement placement,Cell anchor)
+    {
+        var native=AssessNative(placement.Asset,placement.Room,anchor);
+        if(NativeOnlyInput.IsChecked==true&&native.Error is not null)
+            return new(EditResult.InvalidChange,native.Error);
+        return draft!.Move(placement.Room,placement.Id,anchor,currentPage);
+    }
+
+    private void FindNativeTarget_Click(object sender,RoutedEventArgs e)
+    {
+        if(project is null||draft is null||CatalogList.SelectedItem is not CatalogRow row) return;
+        var room=project.Session.CurrentRoom;
+        for(int y=0;y<8;y++)
+            for(int x=0;x<10;x++)
+            {
+                var cell=new Cell(x,y);
+                if(AssessNative(row.Asset.Id,room,cell).Plan is null ||
+                    draft.PlaceError(room,row.Asset.Id,cell,currentPage) is not null) continue;
+                inspectionCell=cell;hoverCell=null;
+                EditDraftInput.IsChecked=true;
+                RoomImage.Focus();UpdateInspection();UpdateFootprint();
+                ErrorStatus.Text=$"Supported native target {x},{y}. Press Enter or click the cell to apply.";
+                return;
+            }
+        ErrorStatus.Text="No changed native target found for this asset in the current room.";
     }
 
     private void FinishDraft(DraftOperation result)
