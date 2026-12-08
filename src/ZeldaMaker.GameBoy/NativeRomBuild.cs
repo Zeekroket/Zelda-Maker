@@ -111,16 +111,16 @@ public static class NativeRomBuild
     {
         if(source.Sha256!=renderer.Inventory.SourceSha256)
             throw new InvalidDataException("Renderer does not match exact original ROM.");
-        if(roomId.Map!="overworld"||(uint)p.Room.Room>=256||
-            p.Room.Variant is not("primary" or "alternate-candidate"))
+        if(roomId.Map!="overworld"||(uint)roomId.Room>=256||
+            roomId.Variant is not("primary" or "alternate-candidate"))
             throw new InvalidDataException("Unsupported native room identity.");
-        var context=new AssetRoomContext(p.Room.Room,p.Room.Variant=="alternate-candidate");
+        var context=new AssetRoomContext(roomId.Room,roomId.Variant=="alternate-candidate");
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)
             ??throw new InvalidDataException("Unknown logical asset.");
         if(asset.Kind==OverworldAssetKind.Macro||!asset.ObservedIn(context)||
             AssetFootprint.Cells(asset).Count!=1||catalog.Preview(asset,context,0).Frame is null)
             throw new InvalidDataException("Asset does not have a supported direct graphic/native candidate.");
-        var room=renderer.Inventory.Rooms.Single(r=>r.Id==p.Room);
+        var room=renderer.Inventory.Rooms.Single(r=>r.Id==roomId);
         var overlay=context.Alternate?renderer.AlternateRooms.Single(a=>a.Room.Slot==context.Slot).Room:
             renderer.Inventory.Overworld[context.Slot];
         var storage=room.Storage??throw new InvalidDataException("Missing native storage.");
