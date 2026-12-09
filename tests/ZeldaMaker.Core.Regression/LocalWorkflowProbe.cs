@@ -113,6 +113,82 @@ internal static class LocalWorkflowProbe
         }
     }
 
+
+    // Targeted follow-up to the failed practical removal attempts. Use the
+    // real planner, graphics and builder on the authorized exact local ROM.
+    // No files written, no emulator launch, no raw game data in the report.
+    public static int FindTreeRemoval(string romPath)
+    {
+        try
+        {
+            var source=VerifiedRom.Open(romPath);
+            var renderer=new LadxOverworldRenderer(source);
+            var catalog=new OverworldAssetCatalog(renderer);
+            var original=Enumerable.Range(0,source.Reader.BankCount)
+                .SelectMany(b=>source.Reader.CopyBytes(b,0,BankedRomReader.BankSize)).ToArray();
+            var blocked=new Dictionary<string,int>(StringComparer.Ordinal);
+            var matches=new List<(int Slot,Cell Anchor)>();
+            foreach(int slot in Enumerable.Range(0,256).OrderBy(s=>s==0xA2?0:s==0x90?1:2).ThenBy(s=>s))
+            {
+                var context=new AssetRoomContext(slot,false);
+                var room=new RoomId("overworld",slot,"primary");
+                var evidence=NativeFootprintEvidence.Read(renderer,context);
+                foreach(var c in evidence.Commands.Where(c=>c.Binding.Id.Value==0xF5&&
+                    c.Binding.Command.Kind==NativeCommandKind.Object))
+                {
+                    var position=c.Binding.Command.Opcode;
+                    var anchor=new Cell(position&15,position>>4);
+                    try
+                    {
+                        var plan=NativeRomBuild.PlanPlacement(source,renderer,catalog,room,
+                            NativeTreePlacement.RemovalAsset,anchor);
+                        if(plan?.Tree?.RemovedCommandOffset is null) continue;
+                        var project=new WorkspaceProject("Removal check",source.Sha256,
+                            new ProjectState(new ProjectId(Guid.NewGuid())),room);
+                        var editor=new GraphicDraftEditor(project.Session,(id,r,page)=>
+                            id==NativeTreePlacement.RemovalAsset?catalog.RemovalAppearance(context,page):null);
+                        Require(editor.Place(room,NativeTreePlacement.RemovalAsset,anchor,0).Result==EditResult.Applied,
+                            "logical removal");
+                        editor.ValidateRestoredState();
+                        var baseFrame=renderer.RenderNativeRoom(slot,0).CompleteFrame();
+                        if(baseFrame is null||editor.Compose(room,baseFrame,0).Pixels.SequenceEqual(baseFrame.Pixels))
+                            throw new InvalidDataException("No visible removal preview.");
+                        var result=NativeRomBuild.Build(source,renderer,catalog,project);
+                        Require(result.EditedCells==4&&result.ChangedBytes>0&&
+                            plan.OverlayEdits.All(e=>result.Rom[e.Offset]==e.After)&&
+                            NativeIps.Apply(original,result.Ips).SequenceEqual(result.Rom),"native removal and IPS");
+                        matches.Add((slot,anchor));
+                        if(matches.Count==1)
+                            Console.WriteLine($"CANDIDATE ROOM {slot:X2}; CELL {anchor.X},{anchor.Y}; Changed cells={result.EditedCells}");
+                    }
+                    catch(InvalidDataException ex)
+                    {
+                        blocked[ex.Message]=blocked.GetValueOrDefault(ex.Message)+1;
+                    }
+                }
+            }
+            Require(VerifiedRom.Open(romPath).Sha256==source.Sha256,"original ROM unchanged");
+            Console.WriteLine($"Supported standalone tree removals: {matches.Count}");
+            foreach(var slot in new[]{0xA2,0x90})
+                Console.WriteLine($"ROOM {slot:X2}: "+string.Join("; ",matches.Where(m=>m.Slot==slot)
+                    .Select(m=>$"({m.Anchor.X},{m.Anchor.Y})").DefaultIfEmpty("no supported candidate")));
+            foreach(var reason in blocked.OrderByDescending(p=>p.Value).ThenBy(p=>p.Key))
+                Console.WriteLine($"Blocked ({reason.Value}): {reason.Key}");
+            if(matches.Count==0)
+            {
+                Console.WriteLine("REMOVAL_BLOCKED: no supported original tree found.");
+                return 1;
+            }
+            Console.WriteLine("PASS_LOCAL_TREE_REMOVAL (in-memory native build; gameplay not run)");
+            return 0;
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            Console.WriteLine("REMOVAL_BLOCKED: "+ex.Message);
+            return 1;
+        }
+    }
+
     private static void Require(bool condition,string field)
     {
         if(!condition) throw new InvalidDataException("Workflow check failed: "+field);

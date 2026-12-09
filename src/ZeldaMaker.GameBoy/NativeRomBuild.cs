@@ -185,11 +185,12 @@ public static class NativeRomBuild
         byte Physics(byte id)=>NativeOverworldPhysics.Read(source,id);
         if(assetId==NativeTreePlacement.RemovalAsset)
         {
-            if(catalog.RemovalAppearance(context,0) is null)
-                throw new InvalidDataException("Original floor graphics are unresolved.");
             var removal=NativeTreePlacement.PlanRemoval(room,overlay,evidence,
                 renderer.Macros.Single(m=>m.Id==0xF5),anchor,Physics,exclusive,entities,
                 renderer.Inventory.Warps.Where(w=>w.CandidateSlot==room.Slot).ToArray());
+            foreach(int page in new[]{0,0x40,0x80,0xC0})
+                if(catalog.RemovalAppearance(context,page) is null)
+                    throw new InvalidDataException("Original floor graphics are unresolved.");
             return new(null,removal,removal.OverlayEdits);
         }
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)

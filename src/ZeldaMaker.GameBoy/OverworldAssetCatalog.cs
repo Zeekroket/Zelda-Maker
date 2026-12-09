@@ -145,19 +145,25 @@ public sealed class OverworldAssetCatalog
     }
 
     // A removal operation is not a selectable catalog asset.
-    public OverworldAssetDefinition? RemovalGround(AssetRoomContext room)
+    private byte? RemovalFloor(AssetRoomContext room)
     {
         if(room.Alternate) return null;
-        var stream=renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
-            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream;
-        return stream is null?null:Assets.SingleOrDefault(a=>a.Kind==OverworldAssetKind.OverlayTile&&
-            a.NativeId==stream.Floor&&a.ObservedIn(room));
+        return renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
+            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream?.Floor;
     }
+
+    public OverworldAssetDefinition? RemovalGround(AssetRoomContext room) =>
+        RemovalFloor(room) is byte floor?Assets.SingleOrDefault(a=>
+            a.Kind==OverworldAssetKind.OverlayTile&&a.NativeId==floor):null;
 
     public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page)
     {
-        var ground=RemovalGround(room);
-        if(ground is null||Preview(ground,room,page).Frame is not CgbFrame tile) return null;
+        // The native floor need not appear elsewhere in the authored overlay.
+        // Render its exact metatile in this context, without catalog availability
+        // filtering. Native ownership and floor validity are checked separately.
+        if(RemovalFloor(room) is not byte floor||
+            renderer.RenderMetatile(room.Slot,floor,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
+            return null;
         var pixels=new CgbPixel[32*32];
         for(int y=0;y<32;y++)
             for(int x=0;x<32;x++) pixels[y*32+x]=tile.At(x%16,y%16);
