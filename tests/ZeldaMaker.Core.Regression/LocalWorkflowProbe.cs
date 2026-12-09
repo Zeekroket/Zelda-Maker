@@ -126,18 +126,17 @@ internal static class LocalWorkflowProbe
             var catalog=new OverworldAssetCatalog(renderer);
             var original=Enumerable.Range(0,source.Reader.BankCount)
                 .SelectMany(b=>source.Reader.CopyBytes(b,0,BankedRomReader.BankSize)).ToArray();
-            var blocked=new Dictionary<string,int>(StringComparer.Ordinal);
-            var matches=new List<(int Slot,Cell Anchor)>();
+            var blocked=new Dictionary<(bool Run,string Reason),int>();
+            var matches=new List<(int Slot,Cell Anchor,bool Run)>();
             foreach(int slot in Enumerable.Range(0,256).OrderBy(s=>s==0xA2?0:s==0x90?1:2).ThenBy(s=>s))
             {
                 var context=new AssetRoomContext(slot,false);
                 var room=new RoomId("overworld",slot,"primary");
                 var evidence=NativeFootprintEvidence.Read(renderer,context);
-                foreach(var c in evidence.Commands.Where(c=>c.Binding.Id.Value==0xF5&&
-                    c.Binding.Command.Kind==NativeCommandKind.Object))
+                foreach(var c in evidence.Commands.Where(c=>c.Binding.Id.Value==0xF5))
+                foreach(var anchor in NativeTreePlacement.CommandAnchors(c.Binding.Command))
                 {
-                    var position=c.Binding.Command.Opcode;
-                    var anchor=new Cell(position&15,position>>4);
+                    bool run=c.Binding.Command.Kind!=NativeCommandKind.Object;
                     try
                     {
                         var plan=NativeRomBuild.PlanPlacement(source,renderer,catalog,room,
@@ -157,23 +156,25 @@ internal static class LocalWorkflowProbe
                         Require(result.EditedCells==4&&result.ChangedBytes>0&&
                             plan.OverlayEdits.All(e=>result.Rom[e.Offset]==e.After)&&
                             NativeIps.Apply(original,result.Ips).SequenceEqual(result.Rom),"native removal and IPS");
-                        matches.Add((slot,anchor));
+                        matches.Add((slot,anchor,run));
                         if(matches.Count==1)
                             Console.WriteLine($"CANDIDATE ROOM {slot:X2}; CELL {anchor.X},{anchor.Y}; Changed cells={result.EditedCells}");
                     }
                     catch(InvalidDataException ex)
                     {
-                        blocked[ex.Message]=blocked.GetValueOrDefault(ex.Message)+1;
+                        var key=(run,ex.Message);
+                        blocked[key]=blocked.GetValueOrDefault(key)+1;
                     }
                 }
             }
             Require(VerifiedRom.Open(romPath).Sha256==source.Sha256,"original ROM unchanged");
-            Console.WriteLine($"Supported standalone tree removals: {matches.Count}");
+            Console.WriteLine($"Supported standalone tree removals: {matches.Count(m=>!m.Run)}");
+            Console.WriteLine($"Supported run-member tree removals: {matches.Count(m=>m.Run)}");
             foreach(var slot in new[]{0xA2,0x90})
                 Console.WriteLine($"ROOM {slot:X2}: "+string.Join("; ",matches.Where(m=>m.Slot==slot)
-                    .Select(m=>$"({m.Anchor.X},{m.Anchor.Y})").DefaultIfEmpty("no supported candidate")));
-            foreach(var reason in blocked.OrderByDescending(p=>p.Value).ThenBy(p=>p.Key))
-                Console.WriteLine($"Blocked ({reason.Value}): {reason.Key}");
+                    .Select(m=>$"({m.Anchor.X},{m.Anchor.Y})"+(m.Run?" run":" direct")).DefaultIfEmpty("no supported candidate")));
+            foreach(var reason in blocked.OrderBy(p=>p.Key.Run).ThenByDescending(p=>p.Value).ThenBy(p=>p.Key.Reason))
+                Console.WriteLine($"Blocked {(reason.Key.Run?"run":"direct")} ({reason.Value}): {reason.Key.Reason}");
             if(matches.Count==0)
             {
                 Console.WriteLine("REMOVAL_BLOCKED: no supported original tree found.");

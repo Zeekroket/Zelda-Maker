@@ -6,14 +6,37 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
 {
     public static AssetId RemovalAsset { get; }=new("ladx-us-v1.2/overworld/operation/remove-tree");
 
+    // The guarded F5 handler advances by two cells along the run axis.
+    // These are raw nominal anchors, not a reconstruction of clipped trees.
+    public static IReadOnlyList<Cell> CommandAnchors(NativeCommand command)
+    {
+        bool direct=command.Kind==NativeCommandKind.Object;
+        if(direct?command.Operand1!=0xF5:command.Operand2!=0xF5||
+            command.Kind is not(NativeCommandKind.HorizontalRun or NativeCommandKind.VerticalRun))
+            throw new InvalidDataException("Not a native tree command.");
+        int position=direct?command.Opcode:command.Operand1;
+        int count=direct?1:command.Opcode&15;
+        if(count==0) throw new InvalidDataException("Empty tree run.");
+        return Enumerable.Range(0,count).Select(i=>new Cell(
+            (position&15)+(command.Kind==NativeCommandKind.HorizontalRun?2*i:0),
+            (position>>4)+(command.Kind==NativeCommandKind.VerticalRun?2*i:0))).ToArray();
+    }
+
+    public static bool CompleteVisible(Cell anchor) => anchor.X<=8&&anchor.Y<=6;
+
     public static Cell RemovalAnchor(NativeFootprintEvidence evidence,Cell selected)
     {
         var owners=evidence.At(selected.X,selected.Y);
-        if(owners.Count!=1||owners[0].Binding.Id.Value!=0xF5||
-            owners[0].Binding.Command.Kind!=NativeCommandKind.Object)
-            throw new InvalidDataException("Select an original standalone tree.");
-        byte position=owners[0].Binding.Command.Opcode;
-        return new Cell(position&15,position>>4);
+        if(owners.Count!=1||owners[0].Binding.Id.Value!=0xF5)
+            throw new InvalidDataException("Select a uniquely owned original tree.");
+        var anchors=CommandAnchors(owners[0].Binding.Command);
+        if(!anchors.All(CompleteVisible))
+            throw new InvalidDataException("Tree command has a clipped or wrapped footprint.");
+        var matches=anchors.Where(a=>selected.X>=a.X&&selected.X<=a.X+1&&
+            selected.Y>=a.Y&&selected.Y<=a.Y+1).ToArray();
+        if(matches.Length!=1)
+            throw new InvalidDataException("Original tree anchor is unresolved.");
+        return matches[0];
     }
 
     private static bool IsBaseTree(NativeOverworldMacro macro) =>
@@ -27,8 +50,8 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
             (((p.X+16*p.Y)&255)==position||
             (c.Binding.Id.Value==0xF5&&((p.X+16*p.Y-16)&255)==position))));
 
-    // Only the standalone base tree with untouched ordinary floor beneath it.
-    // Unknown ground, overlaps and run/conditional variants remain blocked.
+    // Remove one complete base tree on untouched ordinary floor.
+    // Unknown ground, overlaps, clipped/wrapped and conditional variants remain blocked.
     public static NativeTreePlacement PlanRemoval(NativeRoomRecord room,NativeOverworld overlay,
         NativeFootprintEvidence evidence,NativeOverworldMacro macro,Cell anchor,
         Func<byte,byte> physics,bool storageExclusive,IReadOnlyList<NativeEntity> entities,
@@ -38,13 +61,17 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
             room.Slot!=overlay.Slot||room.Stream is null||!storageExclusive||
             room.Slot==0x97||room.Stream.Floor>=0x10||physics(room.Stream.Floor)!=0)
             throw new InvalidDataException("Original tree floor or storage is not verified.");
-        if(anchor.X<1||anchor.X>7||anchor.Y<1||anchor.Y>5||!IsBaseTree(macro))
-            throw new InvalidDataException("Only a complete interior base tree can be removed.");
+        if(!CompleteVisible(anchor)||!IsBaseTree(macro))
+            throw new InvalidDataException("Only a complete visible base tree can be removed.");
         if(RemovalAnchor(evidence,anchor)!=anchor||evidence.Commands.Any(c=>c.Cells.Count==0))
             throw new InvalidDataException("Original tree ownership is unresolved.");
         var owner=evidence.At(anchor.X,anchor.Y).Single();
         var command=owner.Binding.Command;
-        if(command.Length!=2||command.Operand1!=macro.Id||owner.Cells.Count!=4||
+        var anchors=CommandAnchors(command);
+        if(!anchors.Contains(anchor)||!anchors.All(CompleteVisible)||
+            owner.Cells.Count!=4*anchors.Count||
+            (command.Kind==NativeCommandKind.Object?command.Length!=2:
+                command.Length!=3||macro.RunStride!=2)||
             !room.Stream.Commands.Contains(command))
             throw new InvalidDataException("Original tree command is unresolved.");
         var edits=new List<NativeByteEdit>(4);

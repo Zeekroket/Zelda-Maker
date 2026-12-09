@@ -10,17 +10,34 @@ public static class NativeRoomWriter
         var bytes=new List<byte>{stream.Animation,stream.Floor};
         int used=0;
         var removals=(trees??Array.Empty<NativeTreePlacement>())
-            .Where(t=>t.RemovedCommandOffset.HasValue).ToDictionary(t=>t.RemovedCommandOffset!.Value);
+            .Where(t=>t.RemovedCommandOffset.HasValue).GroupBy(t=>t.RemovedCommandOffset!.Value)
+            .ToDictionary(g=>g.Key,g=>g.ToArray());
         foreach(var command in stream.Commands)
         {
             int operand=stream.Bank*BankedRomReader.BankSize+command.Offset+command.Length-1;
             var changes=byOperand[operand].ToArray();
-            if(removals.Remove(command.Offset,out var removal))
+            if(removals.Remove(command.Offset,out var removedTrees))
             {
-                if(changes.Length!=0||command.Kind!=NativeCommandKind.Object||
-                    command.Length!=2||command.Opcode!=removal.Position||
-                    command.Operand1!=0xF5||removal.ObjectId!=0xF5)
+                if(changes.Length!=0) throw new InvalidDataException("Conflicting native tree edits.");
+                var anchors=NativeTreePlacement.CommandAnchors(command);
+                var positions=anchors.Select(a=>(byte)(a.Y*16+a.X)).ToArray();
+                var removed=removedTrees.Select(t=>t.Position).ToHashSet();
+                if(!anchors.All(NativeTreePlacement.CompleteVisible)||
+                    removed.Count!=removedTrees.Length||
+                    removedTrees.Any(t=>t.ObjectId!=0xF5||!positions.Contains(t.Position))||
+                    (command.Kind==NativeCommandKind.Object?command.Length!=2:command.Length!=3))
                     throw new InvalidDataException("Invalid removed tree command.");
+                // Retain contiguous surviving members in the original order.
+                // A shortened run may become one or more direct commands.
+                for(int i=0;i<positions.Length;)
+                {
+                    if(removed.Contains(positions[i])) {i++;continue;}
+                    int end=i+1;
+                    while(end<positions.Length&&!removed.Contains(positions[end])) end++;
+                    if(end-i>1) bytes.Add((byte)((command.Opcode&0xF0)|(end-i)));
+                    bytes.Add(positions[i]);bytes.Add(0xF5);
+                    i=end;
+                }
                 continue;
             }
             if(changes.Length==0)

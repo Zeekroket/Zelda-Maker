@@ -137,6 +137,66 @@ internal static class NativeRomBuildTests
                 macro,new Cell(3,3),Physics,true,new[]{new NativeEntity(0,0x44,1)},Array.Empty<NativeWarp>()))&&
             Reject(()=>NativeRoomWriter.Rewrite(originalTreeReader,originalTreeStream,Array.Empty<NativeCellPlan>(),
                 new[]{removal with {RemovedCommandOffset=0x104}})));
+
+        // Complete visible corner and run-member removals use the same
+        // four-cell restore, without allowing partial or wrapped commands.
+        var edgeRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x83,0x00,0xF5,0x66,0xF5,0xFE}.CopyTo(edgeRaw,9*0x4000+0x100);
+        var edgeReader=new BankedRomReader(edgeRaw);
+        var edgeStream=NativeStreams.ReadRoom(edgeReader,9,0x100);
+        var edgeRoom=room with {Stream=edgeStream};
+        var edgeCells=Enumerable.Repeat((byte)4,80).ToArray();
+        void PaintTree(int x,int y)
+        {
+            edgeCells[y*10+x]=32;edgeCells[y*10+x+1]=33;
+            edgeCells[(y+1)*10+x]=34;edgeCells[(y+1)*10+x+1]=35;
+        }
+        PaintTree(0,0);PaintTree(2,0);PaintTree(4,0);PaintTree(6,6);
+        var edgeOverlay=overlay with {Overlay=edgeCells};
+        var edgeBindings=edgeStream.Commands.Select((c,i)=>
+            new NativeObjectBinding(new(NativeDomain.Object,6,"primary",i),
+                NativeModelRules.ObjectId(NativeRoomGroup.Overworld,c),c)).ToArray();
+        var edgeEvidence=NativeFootprintEvidence.Analyze(edgeCells,edgeBindings,new[]{macro});
+        NativeTreePlacement RemoveAt(Cell a)=>NativeTreePlacement.PlanRemoval(edgeRoom,edgeOverlay,
+            edgeEvidence,macro,a,Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        var middle=RemoveAt(new Cell(2,0));
+        var last=RemoveAt(new Cell(6,6));
+        check("native-tree-edge-removal",last.OverlayEdits.Count==4&&
+            NativeTreePlacement.RemovalAnchor(edgeEvidence,new Cell(7,7))==new Cell(6,6)&&
+            NativeRoomWriter.Rewrite(edgeReader,edgeStream,Array.Empty<NativeCellPlan>(),new[]{last})
+                .SequenceEqual(new byte[]{3,4,0x83,0x00,0xF5,0xFE})&&
+            !NativeTreePlacement.CompleteVisible(new Cell(9,0))&&
+            !NativeTreePlacement.CompleteVisible(new Cell(0,7)));
+        check("native-tree-run-removal",middle.OverlayEdits.Count==4&&
+            NativeTreePlacement.RemovalAnchor(edgeEvidence,new Cell(3,1))==new Cell(2,0)&&
+            NativeRoomWriter.Rewrite(edgeReader,edgeStream,Array.Empty<NativeCellPlan>(),new[]{middle})
+                .SequenceEqual(new byte[]{3,4,0x00,0xF5,0x04,0xF5,0x66,0xF5,0xFE})&&
+            NativeRoomWriter.Rewrite(edgeReader,edgeStream,Array.Empty<NativeCellPlan>(),
+                new[]{RemoveAt(new Cell(0,0)),middle})
+                .SequenceEqual(new byte[]{3,4,0x04,0xF5,0x66,0xF5,0xFE})&&
+            Reject(()=>NativeRoomWriter.Rewrite(edgeReader,edgeStream,Array.Empty<NativeCellPlan>(),
+                new[]{middle,middle})));
+        var verticalRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0xC3,0x08,0xF5,0xFE}.CopyTo(verticalRaw,9*0x4000+0x100);
+        var verticalReader=new BankedRomReader(verticalRaw);
+        var verticalStream=NativeStreams.ReadRoom(verticalReader,9,0x100);
+        var verticalCells=Enumerable.Repeat((byte)4,80).ToArray();
+        for(int y=0;y<=4;y+=2)
+        {
+            verticalCells[y*10+8]=32;verticalCells[y*10+9]=33;
+            verticalCells[(y+1)*10+8]=34;verticalCells[(y+1)*10+9]=35;
+        }
+        var verticalEvidence=NativeFootprintEvidence.Analyze(verticalCells,
+            new[]{new NativeObjectBinding(new(NativeDomain.Object,6,"primary",0),
+                new(NativeRoomGroup.Overworld,0xF5),verticalStream.Commands[0])},new[]{macro});
+        var verticalRemoval=NativeTreePlacement.PlanRemoval(room with {Stream=verticalStream},
+            overlay with {Overlay=verticalCells},verticalEvidence,macro,new Cell(8,0),
+            Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        check("native-tree-vertical-run-removal",NativeTreePlacement.RemovalAnchor(verticalEvidence,new Cell(9,1))==new Cell(8,0)&&
+            NativeRoomWriter.Rewrite(verticalReader,verticalStream,Array.Empty<NativeCellPlan>(),new[]{verticalRemoval})
+                .SequenceEqual(new byte[]{3,4,0xC2,0x28,0xF5,0xFE})&&
+            Reject(()=>NativeRoomWriter.Rewrite(verticalReader,verticalStream,Array.Empty<NativeCellPlan>(),
+                new[]{verticalRemoval with {Position=0x18}})));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&
