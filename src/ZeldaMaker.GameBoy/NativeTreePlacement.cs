@@ -61,8 +61,8 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
         macro.Cells.Count==4&&macro.Cells.Select(c=>(c.X,c.Y)).ToHashSet()
             .SetEquals(new[]{(0,0),(1,0),(0,1),(1,1)});
 
-    private static bool BoundaryAlias(NativeFootprintEvidence evidence,int position) =>
-        evidence.Commands.Any(c=>c.Cells.Any(p=>
+    private static bool BoundaryAlias(NativeFootprintEvidence evidence,int position,NativeCommandFootprint? verifiedOwner=null) =>
+        evidence.Commands.Any(c=>c!=verifiedOwner&&c.Cells.Any(p=>
             ((uint)p.X>=10||(uint)p.Y>=8)&&
             (((p.X+16*p.Y)&255)==position||
             (c.Binding.Id.Value==0xF5&&((p.X+16*p.Y-16)&255)==position))));
@@ -103,7 +103,10 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
                 before!=part.MetatileCandidates[0]||physics(before)!=1||
                 entities.Any(e=>e.Position==position)||
                 incoming.Any(w=>w.ArrivalX/16==x&&Math.Abs(w.ArrivalY/16-y)<=1)||
-                BoundaryAlias(evidence,position))
+                // The selected command's anchors were checked above. Its
+                // own padded cells cannot alias its visible cells; keep the
+                // conservative alias check for every other command.
+                BoundaryAlias(evidence,position,owner))
                 throw new InvalidDataException("Tree overlaps other native records or has unresolved underlying ground.");
             edits.Add(new(overlay.OverlayStorage.Bank*BankedRomReader.BankSize+
                 overlay.OverlayStorage.Start+index,before,room.Stream.Floor));
