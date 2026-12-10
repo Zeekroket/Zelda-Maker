@@ -26,7 +26,7 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
     public static byte EncodedPosition(int start)
     {
         if((uint)start>255) throw new InvalidDataException("Tree address leaves room object memory.");
-        return (byte)(((start&15)==0?start+15:start-17)&255);
+        return (byte)(((start&15)==0?start-1:start-17)&255);
     }
 
     public static IReadOnlyList<NativeTreeMember> CommandMembers(NativeCommand command)
