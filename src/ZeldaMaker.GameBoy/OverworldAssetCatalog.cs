@@ -156,7 +156,7 @@ public sealed class OverworldAssetCatalog
         RemovalFloor(room) is byte floor?Assets.SingleOrDefault(a=>
             a.Kind==OverworldAssetKind.OverlayTile&&a.NativeId==floor):null;
 
-    public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page)
+    public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page,Cell anchor)
     {
         // The native floor need not appear elsewhere in the authored overlay.
         // Render its exact metatile in this context, without catalog availability
@@ -164,11 +164,22 @@ public sealed class OverworldAssetCatalog
         if(RemovalFloor(room) is not byte floor||
             renderer.RenderMetatile(room.Slot,floor,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
             return null;
-        var pixels=new CgbPixel[32*32];
-        for(int y=0;y<32;y++)
-            for(int x=0;x<32;x++) pixels[y*32+x]=tile.At(x%16,y%16);
-        return new(new[]{new FootprintCell(0,0),new FootprintCell(1,0),
-            new FootprintCell(0,1),new FootprintCell(1,1)},new CgbFrame(32,32,pixels));
+        return RemovalFloorAppearance(tile,anchor);
+    }
+
+    // Only the visible part is represented in the editor/project footprint.
+    // This does not authorize removal; the native planner checks the command.
+    public static DraftAppearance? RemovalFloorAppearance(CgbFrame tile,Cell anchor)
+    {
+        if(!NativeTreePlacement.HasVisibleAnchor(anchor)||tile.Width!=16||tile.Height!=16) return null;
+        int columns=Math.Min(2,10-anchor.X),rows=Math.Min(2,8-anchor.Y);
+        int width=columns*16,height=rows*16;
+        var pixels=new CgbPixel[width*height];
+        for(int y=0;y<height;y++)
+            for(int x=0;x<width;x++) pixels[y*width+x]=tile.At(x%16,y%16);
+        var cells=Enumerable.Range(0,rows).SelectMany(y=>
+            Enumerable.Range(0,columns).Select(x=>new FootprintCell(x,y))).ToArray();
+        return new(cells,new CgbFrame(width,height,pixels));
     }
 
     public OverworldAssetPreview Preview(OverworldAssetDefinition asset, AssetRoomContext room, int page,

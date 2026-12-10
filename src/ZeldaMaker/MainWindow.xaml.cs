@@ -151,7 +151,7 @@ public partial class MainWindow : Window
     {
         var nextRenderer=new LadxOverworldRenderer(rom);
         var nextCatalog=new OverworldAssetCatalog(nextRenderer);
-        var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p)=>ResolveAppearance(nextCatalog,id,room,p));
+        var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p,anchor)=>ResolveAppearance(nextCatalog,id,room,p,anchor));
         nextDraft.ValidateRestoredState();
         foreach(var p in next.Session.State.Placements.Values.Where(p=>p.Asset==NativeTreePlacement.RemovalAsset))
             _=NativeRomBuild.PlanPlacement(rom,nextRenderer,nextCatalog,p.Room,p.Asset,p.Anchor);
@@ -759,7 +759,7 @@ public partial class MainWindow : Window
             project is not null && draft is not null)
         {
             if(hoverCell is Cell target && GraphicDraftEditor.TryDragAnchor(moving.Anchor,grabbed,target,out var destination) &&
-                ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
+                ResolveDraftAppearance(moving.Asset,moving.Room,currentPage,destination) is DraftAppearance appearance)
             {
                 var moveError=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
                 var native=AssessNative(moving.Asset,moving.Room,destination,moving.Id);
@@ -809,15 +809,15 @@ public partial class MainWindow : Window
         RemoveDraft.IsEnabled=true;
     }
 
-    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page) =>
-        catalog is null?null:ResolveAppearance(catalog,id,room,page);
+    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page,Cell anchor) =>
+        catalog is null?null:ResolveAppearance(catalog,id,room,page,anchor);
 
-    private static DraftAppearance? ResolveAppearance(OverworldAssetCatalog catalog,AssetId id,RoomId room,int page)
+    private static DraftAppearance? ResolveAppearance(OverworldAssetCatalog catalog,AssetId id,RoomId room,int page,Cell anchor)
     {
         if(room.Map!="overworld" || (uint)room.Room>=256 || room.Variant is not ("primary" or "alternate-candidate"))
             return null;
         var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
-        if(id==NativeTreePlacement.RemovalAsset) return catalog.RemovalAppearance(context,page);
+        if(id==NativeTreePlacement.RemovalAsset) return catalog.RemovalAppearance(context,page,anchor);
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==id);
         if(asset is null) return null;
         var candidate=catalog.Preview(asset,context,page);

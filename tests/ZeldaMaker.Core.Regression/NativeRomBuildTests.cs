@@ -197,6 +197,45 @@ internal static class NativeRomBuildTests
                 .SequenceEqual(new byte[]{3,4,0xC2,0x28,0xF5,0xFE})&&
             Reject(()=>NativeRoomWriter.Rewrite(verticalReader,verticalStream,Array.Empty<NativeCellPlan>(),
                 new[]{verticalRemoval with {Position=0x18}})));
+        // A right-edge run can retain its clipped last member when an
+        // earlier member is removed, or remove that member alone.
+        var clippedRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x83,0x25,0xF5,0x79,0xF5,0xFE}.CopyTo(clippedRaw,9*0x4000+0x100);
+        int border=0x4000+0x2CA5;
+        var pad=Enumerable.Range(0,12).Concat(Enumerable.Range(1,8)
+            .SelectMany(y=>new[]{16*y,16*y+11})).Concat(Enumerable.Range(0x90,12))
+            .Append(0xFF).Select(x=>(byte)x).ToArray();
+        pad.CopyTo(clippedRaw,border);
+        new byte[]{0x01,0xA5,0x6C}.CopyTo(clippedRaw,0x4000+0x2CCE);
+        new byte[]{0x36,0xFF}.CopyTo(clippedRaw,0x4000+0x2CCE+15);
+        var clippedReader=new BankedRomReader(clippedRaw);
+        NativeTreePlacement.VerifyPaddedBorder(clippedReader);
+        var clippedStream=NativeStreams.ReadRoom(clippedReader,9,0x100);
+        var clippedCells=Enumerable.Repeat((byte)4,80).ToArray();
+        for(int x=5;x<=9;x+=2)
+        {
+            clippedCells[20+x]=32;clippedCells[30+x]=34;
+            if(x<9) {clippedCells[21+x]=33;clippedCells[31+x]=35;}
+        }
+        clippedCells[79]=32;
+        var clippedEvidence=NativeFootprintEvidence.Analyze(clippedCells,
+            clippedStream.Commands.Select((command,i)=>new NativeObjectBinding(
+                new(NativeDomain.Object,6,"primary",i),NativeModelRules.ObjectId(NativeRoomGroup.Overworld,command),command)),
+            new[]{macro});
+        NativeTreePlacement ClipRemove(Cell anchor)=>NativeTreePlacement.PlanRemoval(room with {Stream=clippedStream},
+            overlay with {Overlay=clippedCells},clippedEvidence,macro,anchor,Physics,true,
+            Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        var right=ClipRemove(new Cell(9,2));var corner=ClipRemove(new Cell(9,7));
+        check("native-tree-clipped-removal",right.OverlayEdits.Count==2&&corner.OverlayEdits.Count==1&&
+            NativeTreePlacement.RemovalAnchor(clippedEvidence,new Cell(9,3))==new Cell(9,2)&&
+            NativeRoomWriter.Rewrite(clippedReader,clippedStream,Array.Empty<NativeCellPlan>(),new[]{right,corner})
+                .SequenceEqual(new byte[]{3,4,0x82,0x25,0xF5,0xFE})&&
+            NativeRoomWriter.Rewrite(clippedReader,clippedStream,Array.Empty<NativeCellPlan>(),new[]{ClipRemove(new Cell(7,2))})
+                .SequenceEqual(new byte[]{3,4,0x25,0xF5,0x29,0xF5,0x79,0xF5,0xFE})&&
+            Reject(()=>ClipRemove(new Cell(10,2))));
+        var badBorder=clippedRaw.ToArray();badBorder[border]=0xFF;
+        check("native-tree-border-guard",Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(badBorder)))&&
+            !NativeTreePlacement.HasVisibleAnchor(new Cell(15,0))&&!NativeTreePlacement.HasVisibleAnchor(new Cell(0,15)));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

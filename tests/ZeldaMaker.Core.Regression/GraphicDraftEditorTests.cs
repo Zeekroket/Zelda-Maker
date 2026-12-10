@@ -16,7 +16,7 @@ internal static class GraphicDraftEditorTests
         var graphic=CgbGraphics.RenderTile(bank,bank,palette,0,new CgbTileAttributes(0),true).Scale(2);
         // Four-cell graphic fixture with negative anchor offset.
         var macro=CgbGraphics.RenderTile(bank,bank,palette,0,new CgbTileAttributes(0),true).Scale(4);
-        var editor=new GraphicDraftEditor(session,(asset,r,page)=>
+        var editor=new GraphicDraftEditor(session,(asset,r,page,anchor)=>
             asset==single?new DraftAppearance(new[]{new FootprintCell(0,0)},graphic):
             asset==two||asset==NativeTreePlacement.RemovalAsset?new DraftAppearance(new[]{new FootprintCell(-1,0),new FootprintCell(0,0),
                 new FootprintCell(-1,1),new FootprintCell(0,1)},macro):null);
@@ -55,6 +55,15 @@ internal static class GraphicDraftEditorTests
         var removal=NativeTreePlacement.RemovalAsset;
         bool removed=editor.Place(room,removal,new Cell(3,3),0).Result==EditResult.Applied;
         var removalId=editor.Hit(room,new Cell(3,3),0)?.Id;
+        var clippedSession=new EditorSession(new ProjectState(new ProjectId(Guid.NewGuid())),room);
+        var clippedEditor=new GraphicDraftEditor(clippedSession,(asset,r,page,anchor)=>
+            asset==removal?OverworldAssetCatalog.RemovalFloorAppearance(graphic,anchor):null);
+        bool clippedApplied=clippedEditor.Place(room,removal,new Cell(9,7),0).Result==EditResult.Applied;
+        clippedEditor.ValidateRestoredState();
+        var clippedFrame=clippedEditor.Compose(room,original,0);
+        check("draft-clipped-removal",clippedApplied&&clippedEditor.Hit(room,new Cell(9,7),0)?.Asset==removal&&
+            clippedEditor.Hit(room,new Cell(8,7),0) is null&&clippedFrame.At(159,127).ColorWord==0x1F&&
+            clippedFrame.At(143,127).ColorWord==0&&clippedSession.Undo()&&clippedSession.Redo());
         check("draft-original-removal-history",removed&&removalId is not null&&
             editor.Move(room,removalId,new Cell(3,4),0).Result==EditResult.InvalidChange&&
             session.Undo()&&editor.Hit(room,new Cell(3,3),0) is null&&

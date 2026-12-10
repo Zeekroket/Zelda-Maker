@@ -22,7 +22,7 @@ public static class NativeRoomWriter
                 var anchors=NativeTreePlacement.CommandAnchors(command);
                 var positions=anchors.Select(a=>(byte)(a.Y*16+a.X)).ToArray();
                 var removed=removedTrees.Select(t=>t.Position).ToHashSet();
-                if(!anchors.All(NativeTreePlacement.CompleteVisible)||
+                if(!anchors.All(NativeTreePlacement.HasVisibleAnchor)||
                     removed.Count!=removedTrees.Length||
                     removedTrees.Any(t=>t.ObjectId!=0xF5||!positions.Contains(t.Position))||
                     (command.Kind==NativeCommandKind.Object?command.Length!=2:command.Length!=3))

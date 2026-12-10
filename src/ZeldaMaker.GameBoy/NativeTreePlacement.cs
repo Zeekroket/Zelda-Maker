@@ -24,14 +24,31 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
 
     public static bool CompleteVisible(Cell anchor) => anchor.X<=8&&anchor.Y<=6;
 
+    // Right/bottom clipping writes only into the native one-cell border.
+    // Left/top wrapped starts and any run beyond that border stay blocked.
+    public static bool HasVisibleAnchor(Cell anchor) => anchor.X<10&&anchor.Y<8;
+
+    public static void VerifyPaddedBorder(BankedRomReader reader)
+    {
+        const int table=0x2CA5,handler=0x2CCE;
+        if(reader.ReadByte(1,handler)!=0x01||reader.ReadUInt16(1,handler+1)!=0x6CA5||
+            reader.ReadByte(1,handler+15)!=0x36||reader.ReadByte(1,handler+16)!=0xFF)
+            throw new InvalidDataException("Native room border guard failed.");
+        var expected=Enumerable.Range(0,12).Concat(Enumerable.Range(1,8)
+            .SelectMany(y=>new[]{16*y,16*y+11})).Concat(Enumerable.Range(0x90,12))
+            .Append(0xFF).Select(x=>(byte)x).ToArray();
+        if(!reader.CopyBytes(1,table,expected.Length).SequenceEqual(expected))
+            throw new InvalidDataException("Native room border coordinates are unresolved.");
+    }
+
     public static Cell RemovalAnchor(NativeFootprintEvidence evidence,Cell selected)
     {
         var owners=evidence.At(selected.X,selected.Y);
         if(owners.Count!=1||owners[0].Binding.Id.Value!=0xF5)
             throw new InvalidDataException("Select a uniquely owned original tree.");
         var anchors=CommandAnchors(owners[0].Binding.Command);
-        if(!anchors.All(CompleteVisible))
-            throw new InvalidDataException("Tree command has a clipped or wrapped footprint.");
+        if(!anchors.All(HasVisibleAnchor))
+            throw new InvalidDataException("Tree command extends beyond the verified padded border.");
         var matches=anchors.Where(a=>selected.X>=a.X&&selected.X<=a.X+1&&
             selected.Y>=a.Y&&selected.Y<=a.Y+1).ToArray();
         if(matches.Length!=1)
@@ -50,8 +67,9 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
             (((p.X+16*p.Y)&255)==position||
             (c.Binding.Id.Value==0xF5&&((p.X+16*p.Y-16)&255)==position))));
 
-    // Remove one complete base tree on untouched ordinary floor.
-    // Unknown ground, overlaps, clipped/wrapped and conditional variants remain blocked.
+    // Remove a base tree on untouched ordinary floor, including the visible
+    // part at the right/bottom padded border. Other clipped/wrapped, overlap
+    // and conditional variants remain blocked.
     public static NativeTreePlacement PlanRemoval(NativeRoomRecord room,NativeOverworld overlay,
         NativeFootprintEvidence evidence,NativeOverworldMacro macro,Cell anchor,
         Func<byte,byte> physics,bool storageExclusive,IReadOnlyList<NativeEntity> entities,
@@ -61,14 +79,14 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
             room.Slot!=overlay.Slot||room.Stream is null||!storageExclusive||
             room.Slot==0x97||room.Stream.Floor>=0x10||physics(room.Stream.Floor)!=0)
             throw new InvalidDataException("Original tree floor or storage is not verified.");
-        if(!CompleteVisible(anchor)||!IsBaseTree(macro))
-            throw new InvalidDataException("Only a complete visible base tree can be removed.");
+        if(!HasVisibleAnchor(anchor)||!IsBaseTree(macro))
+            throw new InvalidDataException("Tree anchor lies outside the visible room.");
         if(RemovalAnchor(evidence,anchor)!=anchor||evidence.Commands.Any(c=>c.Cells.Count==0))
             throw new InvalidDataException("Original tree ownership is unresolved.");
         var owner=evidence.At(anchor.X,anchor.Y).Single();
         var command=owner.Binding.Command;
         var anchors=CommandAnchors(command);
-        if(!anchors.Contains(anchor)||!anchors.All(CompleteVisible)||
+        if(!anchors.Contains(anchor)||!anchors.All(HasVisibleAnchor)||
             owner.Cells.Count!=4*anchors.Count||
             (command.Kind==NativeCommandKind.Object?command.Length!=2:
                 command.Length!=3||macro.RunStride!=2)||
@@ -78,6 +96,7 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
         foreach(var part in macro.Cells)
         {
             int x=anchor.X+part.X,y=anchor.Y+part.Y,index=y*10+x,position=y*16+x;
+            if(x>=10||y>=8) continue; // Only the verified padded border is excluded.
             byte before=overlay.Overlay[index];
             var owners=evidence.At(x,y);
             if(owners.Count!=1||owners[0]!=owner||part.MetatileCandidates.Count==0||

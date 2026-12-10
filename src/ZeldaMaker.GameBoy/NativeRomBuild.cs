@@ -188,8 +188,13 @@ public static class NativeRomBuild
             var removal=NativeTreePlacement.PlanRemoval(room,overlay,evidence,
                 renderer.Macros.Single(m=>m.Id==0xF5),anchor,Physics,exclusive,entities,
                 renderer.Inventory.Warps.Where(w=>w.CandidateSlot==room.Slot).ToArray());
+            // Check the revision-specific post-load padding whenever any
+            // member of the affected command touches the native border.
+            var removedCommand=room.Stream!.Commands.Single(c=>c.Offset==removal.RemovedCommandOffset);
+            if(NativeTreePlacement.CommandAnchors(removedCommand).Any(a=>!NativeTreePlacement.CompleteVisible(a)))
+                NativeTreePlacement.VerifyPaddedBorder(source.Reader);
             foreach(int page in new[]{0,0x40,0x80,0xC0})
-                if(catalog.RemovalAppearance(context,page) is null)
+                if(catalog.RemovalAppearance(context,page,anchor) is null)
                     throw new InvalidDataException("Original floor graphics are unresolved.");
             return new(null,removal,removal.OverlayEdits);
         }

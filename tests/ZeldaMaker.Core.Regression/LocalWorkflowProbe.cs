@@ -21,7 +21,7 @@ internal static class LocalWorkflowProbe
             var empty=NativeRomBuild.Build(source,renderer,catalog,initial);
             Require(empty.Rom.SequenceEqual(original)&&empty.EditedCells==0,"byte-identical no-op");
             Console.WriteLine("PASS exact-source and byte-identical no-op");
-            DraftAppearance? Resolve(AssetId id,RoomId room,int page)
+            DraftAppearance? Resolve(AssetId id,RoomId room,int page,Cell anchor)
             {
                 var asset=catalog.Assets.Single(a=>a.Id==id);
                 var preview=catalog.Preview(asset,new AssetRoomContext(room.Room,room.Variant=="alternate-candidate"),page);
@@ -144,8 +144,8 @@ internal static class LocalWorkflowProbe
                         if(plan?.Tree?.RemovedCommandOffset is null) continue;
                         var project=new WorkspaceProject("Removal check",source.Sha256,
                             new ProjectState(new ProjectId(Guid.NewGuid())),room);
-                        var editor=new GraphicDraftEditor(project.Session,(id,r,page)=>
-                            id==NativeTreePlacement.RemovalAsset?catalog.RemovalAppearance(context,page):null);
+                        var editor=new GraphicDraftEditor(project.Session,(id,r,page,a)=>
+                            id==NativeTreePlacement.RemovalAsset?catalog.RemovalAppearance(context,page,a):null);
                         Require(editor.Place(room,NativeTreePlacement.RemovalAsset,anchor,0).Result==EditResult.Applied,
                             "logical removal");
                         editor.ValidateRestoredState();
@@ -153,7 +153,7 @@ internal static class LocalWorkflowProbe
                         if(baseFrame is null||editor.Compose(room,baseFrame,0).Pixels.SequenceEqual(baseFrame.Pixels))
                             throw new InvalidDataException("No visible removal preview.");
                         var result=NativeRomBuild.Build(source,renderer,catalog,project);
-                        Require(result.EditedCells==4&&result.ChangedBytes>0&&
+                        Require(result.EditedCells==plan.OverlayEdits.Count&&result.EditedCells is >=1 and <=4&&result.ChangedBytes>0&&
                             plan.OverlayEdits.All(e=>result.Rom[e.Offset]==e.After)&&
                             NativeIps.Apply(original,result.Ips).SequenceEqual(result.Rom),"native removal and IPS");
                         matches.Add((slot,anchor,run));
