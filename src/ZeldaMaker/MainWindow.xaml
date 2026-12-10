@@ -16,7 +16,7 @@
     <StackPanel>
       <TextBlock Text="Zelda Maker" FontSize="26" FontWeight="SemiBold"/>
       <TextBlock Text="Maker workspace • development • 0.1.0-dev" Margin="0,6,0,12"/>
-      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native development output supports verified direct-cell candidates only; other edits remain blocked." TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <TextBlock Text="Start a new local project session with an original US v1.2 ROM. Save and reopen local visual draft projects. Native development output supports validated native placement candidates; other edits remain blocked." TextWrapping="Wrap" Margin="0,0,0,12"/>
     </StackPanel>
     <WrapPanel Grid.Row="1" Margin="0,0,0,12" VerticalAlignment="Center">
       <Button Content="New project…" Padding="12,6" Margin="0,0,12,4" Click="OpenRom_Click"/>
@@ -27,6 +27,12 @@
       <Button x:Name="BuildRomButton" Content="Build ROM…" Click="BuildRom_Click" IsEnabled="False"
         Padding="12,6" Margin="0,0,4,4"/>
       <Button x:Name="ExportIpsButton" Content="Export IPS…" Click="ExportIps_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,12,4"/>
+      <Button Content="Configure SameBoy…" Click="ConfigureEmulator_Click"
+        Padding="12,6" Margin="0,0,4,4"/>
+      <Button x:Name="BuildPlayButton" Content="Build &amp; Play" Click="BuildPlay_Click" IsEnabled="False"
+        Padding="12,6" Margin="0,0,4,4"/>
+      <Button x:Name="RetryPlayButton" Content="Play last build" Click="RetryPlay_Click" IsEnabled="False"
         Padding="12,6" Margin="0,0,12,4"/>
       <Label Content="_Room (hex)" Target="{Binding ElementName=RoomInput}"/>
       <TextBox x:Name="RoomInput" Text="A2" CharacterCasing="Upper" MaxLength="2" Width="42" Margin="0,0,4,4" VerticalContentAlignment="Center"/>
@@ -56,11 +62,14 @@
         <ComboBoxItem Content="3x"/>
         <ComboBoxItem Content="4x"/>
       </ComboBox>
-      <CheckBox x:Name="EditDraftInput" Content="Edit visual draft" IsEnabled="False"
+      <CheckBox x:Name="EditDraftInput" Content="Edit" IsEnabled="False"
         Checked="Footprint_Changed" Unchecked="Footprint_Changed" Margin="12,0,0,4" VerticalAlignment="Center"/>
+      <CheckBox x:Name="NativeOnlyInput" Content="Native edits only" IsChecked="True"
+        Checked="Footprint_Changed" Unchecked="Footprint_Changed" Margin="4,0,8,4" VerticalAlignment="Center"
+        ToolTip="Block edits not supported by the current native writer. Uncheck to allow visual-only drafts."/>
       <Button x:Name="UndoDraft" Content="Undo" IsEnabled="False" Click="Undo_Click" Padding="8,4" Margin="4,0,0,4"/>
       <Button x:Name="RedoDraft" Content="Redo" IsEnabled="False" Click="Redo_Click" Padding="8,4" Margin="4,0,0,4"/>
-      <Button x:Name="RemoveDraft" Content="Remove draft" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
+      <Button x:Name="RemoveDraft" Content="Remove" IsEnabled="False" Click="Remove_Click" Padding="8,4" Margin="4,0,0,4"/>
       <CheckBox x:Name="FootprintInput" Content="Preview asset footprint" Margin="12,0,0,4"
         VerticalAlignment="Center" Checked="Footprint_Changed" Unchecked="Footprint_Changed"/>
       <CheckBox x:Name="GridInput" Content="Grid" Margin="12,0,0,4" VerticalAlignment="Center"
@@ -133,6 +142,8 @@
             AutomationProperties.Name="Selected asset graphic"/>
           <Button x:Name="GoToAssetRoom" Content="Open reference room" IsEnabled="False"
             Click="GoToAssetRoom_Click" Margin="0,6,0,6"/>
+          <Button x:Name="FindNativeTargetButton" Content="Find native target" IsEnabled="False"
+            Click="FindNativeTarget_Click" Margin="0,0,0,6"/>
           <TextBlock x:Name="AssetDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="AssetLimitations" TextWrapping="Wrap" Margin="0,8,0,0"/>
           <TextBlock x:Name="NativeCellDetails" TextWrapping="Wrap" Margin="0,8,0,0"/>
@@ -145,6 +156,7 @@
       <TextBlock x:Name="PresentationStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="CellStatus" Text="Cell: —"/>
       <TextBlock x:Name="FootprintStatus" TextWrapping="Wrap"/>
+      <TextBlock x:Name="NativeEditStatus" TextWrapping="Wrap"/>
       <TextBlock x:Name="ErrorStatus" TextWrapping="Wrap"/>
     </StackPanel>
     <Button Grid.Row="4" Content="Close" HorizontalAlignment="Right"

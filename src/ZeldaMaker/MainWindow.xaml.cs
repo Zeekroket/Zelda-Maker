@@ -28,12 +28,14 @@ public partial class MainWindow : Window
     private VerifiedRom? sourceRom;
     private string? sourcePath;
     private OpenProjectFile? openedProject;
+    private PlayableCandidate? lastBuild;
     private CgbFrame? originalFrame;
     private Placement? draggedPlacement;
     private Cell? grabbedCell;
     private Point dragOrigin;
     private bool dragging;
     private int scale = 3;
+    private readonly Dictionary<(RoomId Room,AssetId Asset,Cell Cell,PlacementId? Moving), (NativePlacementPlan? Plan,string? Error)> nativeAssessment = new();
 
     public MainWindow() => InitializeComponent();
 
@@ -149,8 +151,10 @@ public partial class MainWindow : Window
     {
         var nextRenderer=new LadxOverworldRenderer(rom);
         var nextCatalog=new OverworldAssetCatalog(nextRenderer);
-        var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p)=>ResolveAppearance(nextCatalog,id,room,p));
+        var nextDraft=new GraphicDraftEditor(next.Session,(id,room,p,anchor)=>ResolveAppearance(nextCatalog,id,room,p,anchor));
         nextDraft.ValidateRestoredState();
+        foreach(var p in next.Session.State.Placements.Values.Where(p=>p.Asset==NativeTreePlacement.RemovalAsset))
+            _=NativeRomBuild.PlanPlacement(rom,nextRenderer,nextCatalog,p.Room,p.Asset,p.Anchor);
         var room=next.Session.CurrentRoom;
         bool alternate=room.Variant=="alternate-candidate";
         var candidate=alternate?nextRenderer.RenderAlternateRoom(room.Room,page):nextRenderer.RenderNativeRoom(room.Room,page);
@@ -158,8 +162,11 @@ public partial class MainWindow : Window
         _=nextDraft.Compose(room,baseFrame,page);
         _=NativeFootprintEvidence.Read(nextRenderer,new AssetRoomContext(room.Room,alternate));
         renderer=nextRenderer;catalog=nextCatalog;sourceRom=rom;sourcePath=Path.GetFullPath(path);
+        nativeAssessment.Clear();
         project=next;draft=nextDraft;openedProject=file;
+        lastBuild=null;RetryPlayButton.IsEnabled=false;
         EditDraftInput.IsChecked=false;EditDraftInput.IsEnabled=true;
+        NativeOnlyInput.IsChecked=true;
         FootprintInput.IsChecked=false;
         ZoomInput.SelectedIndex=zoom-1;
         GridInput.IsChecked=grid;
@@ -171,7 +178,7 @@ public partial class MainWindow : Window
         PageInput.IsEnabled=ShowRoomButton.IsEnabled=true;
         OverviewButton.IsEnabled=true;
         SaveProjectButton.IsEnabled=SaveAsButton.IsEnabled=true;
-        BuildRomButton.IsEnabled=ExportIpsButton.IsEnabled=true;
+        BuildRomButton.IsEnabled=ExportIpsButton.IsEnabled=BuildPlayButton.IsEnabled=true;
         UpdateNavigation();UpdateProjectStatus();
     }
 
@@ -222,6 +229,77 @@ public partial class MainWindow : Window
         }
     }
 
+    private static string StateRoot()=>StoragePaths.Resolve(AppContext.BaseDirectory,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)).Root;
+
+    private EmulatorConfiguration? ChooseEmulator()
+    {
+        var dialog=new OpenFileDialog{Title="Select your existing local SameBoy executable",
+            Filter="Windows executable (*.exe)|*.exe",CheckFileExists=true,Multiselect=false};
+        if(dialog.ShowDialog(this)!=true) return null;
+        if(MessageBox.Show(this,"Use this executable as the external SameBoy emulator? Only select an executable you trust.",
+            "Configure SameBoy",MessageBoxButton.OKCancel,MessageBoxImage.Question)!=MessageBoxResult.OK)
+            return null;
+        var config=ExternalEmulator.Configure(dialog.FileName);
+        ExternalEmulator.Save(StateRoot(),config);
+        ErrorStatus.Text="Local SameBoy configured. Executable identity recorded.";
+        return config;
+    }
+
+    private void ConfigureEmulator_Click(object sender,RoutedEventArgs e)
+    {
+        try {_=ChooseEmulator();}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Cannot configure SameBoy: "+ex.Message;}
+    }
+
+    private EmulatorConfiguration? GetEmulator()=>ExternalEmulator.Load(StateRoot())??ChooseEmulator();
+
+    private void BuildPlay_Click(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            var config=GetEmulator();
+            if(config is null) return;
+            if(ExternalEmulator.Configure(config.Executable)!=config)
+                throw new IOException("SameBoy changed; configure it again before building.");
+            // BuildOutput does not publish on failure or cancel.
+            string? path=BuildOutput(false);
+            if(path is null||lastBuild is null) return;
+            LaunchCandidate(config,lastBuild);
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Build & Play blocked: "+ex.Message;}
+    }
+
+    private void RetryPlay_Click(object sender,RoutedEventArgs e)
+    {
+        if(lastBuild is null) return;
+        try
+        {
+            var config=GetEmulator();
+            if(config is not null) LaunchCandidate(config,lastBuild);
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {ErrorStatus.Text="Existing build retained; launch blocked: "+ex.Message;}
+    }
+
+    private void LaunchCandidate(EmulatorConfiguration config,PlayableCandidate candidate)
+    {
+        try
+        {
+            var info=ExternalEmulator.Prepare(config,candidate);
+            using var process=System.Diagnostics.Process.Start(info)
+                ??throw new InvalidOperationException("Emulator process did not start.");
+            ErrorStatus.Text="Verified development candidate retained; SameBoy launched. Gameplay qualification pending.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ErrorStatus.Text="ROM built successfully; SameBoy launch failed. Use Play last build to retry. "+ex.Message;
+        }
+    }
+
     private void BuildRom_Click(object sender,RoutedEventArgs e) => BuildOutput(false);
     private void ExportIps_Click(object sender,RoutedEventArgs e) => BuildOutput(true);
 
@@ -251,6 +329,11 @@ public partial class MainWindow : Window
                 directory.StartsWith(app+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose an output directory separate from the source ROM and application.");
             var path=NativeOutputFile.WriteNew(full,ips?result.Ips:result.Rom,extension);
+            if(!ips)
+            {
+                lastBuild=ExternalEmulator.CaptureCandidate(path);
+                RetryPlayButton.IsEnabled=true;
+            }
             ErrorStatus.Text=$"Development candidate written: {result.EditedCells} changed cells, {result.ChangedBytes} changed ROM bytes. Gameplay qualification pending.";
             return path;
         }
@@ -429,7 +512,8 @@ public partial class MainWindow : Window
         else if(FootprintInput.IsChecked!=true)
         {
             SelectInspection();
-            if(project is not null && draft?.Hit(project.Session.CurrentRoom,inspectionCell,currentPage) is Placement hit)
+            if(project is not null && draft?.Hit(project.Session.CurrentRoom,inspectionCell,currentPage) is Placement hit &&
+                hit.Asset!=NativeTreePlacement.RemovalAsset)
             {
                 draggedPlacement=hit;grabbedCell=inspectionCell;dragOrigin=point;
                 if(!RoomImage.CaptureMouse()) CancelDrag();
@@ -451,7 +535,7 @@ public partial class MainWindow : Window
         if(moved && inside && project is not null && draft is not null &&
             GraphicDraftEditor.TryDragAnchor(placement.Anchor,grabbed,new Cell(x,y),out var anchor))
         {
-            var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+            var result=MoveDraft(placement,anchor);
             if(result.Result==EditResult.Applied) inspectionCell=new Cell(x,y);
             FinishDraft(result);
         }
@@ -530,7 +614,7 @@ public partial class MainWindow : Window
                 var placement=draft.Hit(project.Session.CurrentRoom,inspectionCell,currentPage);
                 if(placement is not null && OverworldNavigation.TryMoveCell(placement.Anchor,direction,out var anchor))
                 {
-                    var result=draft.Move(project.Session.CurrentRoom,placement.Id,anchor,currentPage);
+                    var result=MoveDraft(placement,anchor);
                     if(result.Result==EditResult.Applied &&
                         OverworldNavigation.TryMoveCell(inspectionCell,direction,out var moved)) inspectionCell=moved;
                     FinishDraft(result);
@@ -639,6 +723,7 @@ public partial class MainWindow : Window
         AssetDetails.Text="";
         AssetLimitations.Text="";
         GoToAssetRoom.IsEnabled=false;
+        FindNativeTargetButton.IsEnabled=false;
         UpdateFootprint();
     }
 
@@ -649,6 +734,7 @@ public partial class MainWindow : Window
         var asset=row.Asset;
         AssetName.Text=asset.Name;
         GoToAssetRoom.IsEnabled=row.Reference is not null && !row.IsActiveContext;
+        FindNativeTargetButton.IsEnabled=row.IsActiveContext;
         AssetPreview.Source=row.Thumbnail;
         AssetDetails.Text=$"{asset.Category} • {asset.Kind}\n{row.Explanation}\nObserved room variants: {asset.ObservedContexts.Count}" +
             (asset.Macro is null ? "" : $"\nFootprint cells: {asset.Macro.Cells.Count}\nContext rule: {asset.Macro.ContextRule}");
@@ -667,14 +753,18 @@ public partial class MainWindow : Window
 
     private void UpdateFootprint()
     {
-        if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null) return;
+        if(RoomImage is null || FootprintInput is null || FootprintStatus is null || CatalogList is null || NativeEditStatus is null) return;
+        NativeEditStatus.Text="";
         if(dragging && draggedPlacement is Placement moving && grabbedCell is Cell grabbed &&
             project is not null && draft is not null)
         {
             if(hoverCell is Cell target && GraphicDraftEditor.TryDragAnchor(moving.Anchor,grabbed,target,out var destination) &&
-                ResolveDraftAppearance(moving.Asset,moving.Room,currentPage) is DraftAppearance appearance)
+                ResolveDraftAppearance(moving.Asset,moving.Room,currentPage,destination) is DraftAppearance appearance)
             {
                 var moveError=draft.MoveError(moving.Room,moving.Id,destination,currentPage);
+                var native=AssessNative(moving.Asset,moving.Room,destination,moving.Id);
+                NativeEditStatus.Text=NativeLabel(native);
+                if(NativeOnlyInput.IsChecked==true) moveError??=native.Error;
                 RoomImage.SetFootprint(appearance.Cells,destination.X,destination.Y,ToThumbnail(appearance.Frame),moveError is null);
                 FootprintStatus.Text=moveError??"Move visual draft here; release to commit.";
             }
@@ -698,10 +788,16 @@ public partial class MainWindow : Window
         var graphic=row.IsActiveContext?row.Thumbnail:null;
         string? error=EditDraftInput?.IsChecked==true && project is not null && draft is not null
             ?draft.PlaceError(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage):null;
+        if(project is not null)
+        {
+            var native=AssessNative(row.Asset.Id,project.Session.CurrentRoom,anchor);
+            NativeEditStatus.Text=NativeLabel(native);
+            if(NativeOnlyInput.IsChecked==true) error??=native.Error;
+        }
         RoomImage.SetFootprint(cells,anchor.X,anchor.Y,graphic,fits&&error is null&&graphic is not null);
         FootprintStatus.Text=error??(cells.Count==0?"Graphic footprint unresolved.":!fits?"Footprint extends outside the room.":
             !row.IsActiveContext?"Reference asset: current-room appearance unverified.":
-            "Graphic footprint fits; visual draft only. Native placement and collision are not yet qualified.");
+            "Graphic footprint fits; see native export status below.");
     }
 
     private void UpdateProjectStatus()
@@ -710,19 +806,20 @@ public partial class MainWindow : Window
         ProjectStatus.Text=project.Name+(project.HasEdits?" *":"")+(openedProject is null?" — unsaved visual draft":" — local visual draft project");
         UndoDraft.IsEnabled=project.Session.CanUndo;
         RedoDraft.IsEnabled=project.Session.CanRedo;
-        RemoveDraft.IsEnabled=project.HasEdits;
+        RemoveDraft.IsEnabled=true;
     }
 
-    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page) =>
-        catalog is null?null:ResolveAppearance(catalog,id,room,page);
+    private DraftAppearance? ResolveDraftAppearance(AssetId id,RoomId room,int page,Cell anchor) =>
+        catalog is null?null:ResolveAppearance(catalog,id,room,page,anchor);
 
-    private static DraftAppearance? ResolveAppearance(OverworldAssetCatalog catalog,AssetId id,RoomId room,int page)
+    private static DraftAppearance? ResolveAppearance(OverworldAssetCatalog catalog,AssetId id,RoomId room,int page,Cell anchor)
     {
         if(room.Map!="overworld" || (uint)room.Room>=256 || room.Variant is not ("primary" or "alternate-candidate"))
             return null;
+        var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
+        if(id==NativeTreePlacement.RemovalAsset) return catalog.RemovalAppearance(context,page,anchor);
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==id);
         if(asset is null) return null;
-        var context=new AssetRoomContext(room.Room,room.Variant=="alternate-candidate");
         var candidate=catalog.Preview(asset,context,page);
         return candidate.Frame is null?null:new DraftAppearance(AssetFootprint.Cells(asset),candidate.Frame);
     }
@@ -730,6 +827,8 @@ public partial class MainWindow : Window
     private OverworldAssetDefinition InspectAsset(Cell cell)
     {
         var placement=project is null?null:draft?.Hit(project.Session.CurrentRoom,cell,currentPage);
+        if(placement?.Asset==NativeTreePlacement.RemovalAsset)
+            return catalog!.RemovalGround(currentContext!)??catalog.OverlayAt(currentContext!,cell.X,cell.Y);
         return placement is not null
             ? catalog!.Assets.Single(a=>a.Id==placement.Asset)
             : catalog!.OverlayAt(currentContext!,cell.X,cell.Y);
@@ -739,7 +838,65 @@ public partial class MainWindow : Window
     {
         if(draft is null || project is null || CatalogList.SelectedItem is not CatalogRow row)
         { ErrorStatus.Text="Select a contextual graphic candidate first.";return; }
-        FinishDraft(draft.Place(project.Session.CurrentRoom,row.Asset.Id,anchor,currentPage));
+        var room=project.Session.CurrentRoom;
+        var native=AssessNative(row.Asset.Id,room,anchor);
+        if(NativeOnlyInput.IsChecked==true&&native.Error is not null)
+        { ErrorStatus.Text="Edit blocked: "+native.Error;return; }
+        FinishDraft(draft.Place(room,row.Asset.Id,anchor,currentPage));
+    }
+
+    private (NativePlacementPlan? Plan,string? Error) AssessNative(AssetId asset,RoomId room,Cell cell,PlacementId? moving=null)
+    {
+        if(sourceRom is null||renderer is null||catalog is null||project is null) return (null,"No original ROM or project.");
+        var key=(room,asset,cell,moving);
+        if(nativeAssessment.TryGetValue(key,out var existing)) return existing;
+        (NativePlacementPlan? Plan,string? Error) result;
+        try
+        {
+            var plan=NativeRomBuild.PlanPlacement(sourceRom,renderer,catalog,room,asset,cell);
+            var placements=project.Session.State.Placements.Values.Where(p=>p.Id!=moving&&
+                !(p.Room==room&&p.Anchor==cell)).Append(new Placement(
+                    moving??new PlacementId(Guid.NewGuid()),asset,room,cell));
+            NativeRomBuild.ValidatePlacements(sourceRom,renderer,catalog,placements);
+            result=(plan,null);
+        }
+        catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        { result=(null,ex.Message); }
+        if(nativeAssessment.Count>=4096) nativeAssessment.Clear();
+        nativeAssessment[key]=result;
+        return result;
+    }
+
+    private static string NativeLabel((NativePlacementPlan? Plan,string? Error) assessment) =>
+        assessment.Error is not null?"Native export blocked: "+assessment.Error:
+            assessment.Plan is null?"Native export: unchanged original cell.":
+            "Native export: supported native placement; gameplay not yet qualified.";
+
+    private DraftOperation MoveDraft(Placement placement,Cell anchor)
+    {
+        var native=AssessNative(placement.Asset,placement.Room,anchor,placement.Id);
+        if(NativeOnlyInput.IsChecked==true&&native.Error is not null)
+            return new(EditResult.InvalidChange,native.Error);
+        return draft!.Move(placement.Room,placement.Id,anchor,currentPage);
+    }
+
+    private void FindNativeTarget_Click(object sender,RoutedEventArgs e)
+    {
+        if(project is null||draft is null||CatalogList.SelectedItem is not CatalogRow row) return;
+        var room=project.Session.CurrentRoom;
+        for(int y=0;y<8;y++)
+            for(int x=0;x<10;x++)
+            {
+                var cell=new Cell(x,y);
+                if(AssessNative(row.Asset.Id,room,cell).Plan is null ||
+                    draft.PlaceError(room,row.Asset.Id,cell,currentPage) is not null) continue;
+                inspectionCell=cell;hoverCell=null;
+                EditDraftInput.IsChecked=true;
+                RoomImage.Focus();UpdateInspection();UpdateFootprint();
+                ErrorStatus.Text=$"Supported native target {x},{y}. Press Enter or click the cell to apply.";
+                return;
+            }
+        ErrorStatus.Text="No changed native target found for this asset in the current room.";
     }
 
     private void FinishDraft(DraftOperation result)
@@ -751,6 +908,7 @@ public partial class MainWindow : Window
     private void RefreshDraftFrame()
     {
         if(draft is null || project is null || originalFrame is null) return;
+        nativeAssessment.Clear();
         frame=draft.Compose(project.Session.CurrentRoom,originalFrame,currentPage);
         Present(frame,VisualTreeHelper.GetDpi(RoomImage),scale);
         UpdateInspection();
@@ -773,8 +931,36 @@ public partial class MainWindow : Window
     private void Remove_Click(object sender,RoutedEventArgs e)
     {
         if(project is null || draft is null || inspectionCell is not Cell cell) return;
-        var placement=draft.Hit(project.Session.CurrentRoom,cell,currentPage);
-        if(placement is null) { ErrorStatus.Text="Only draft placements can be removed.";return; }
+        var room=project.Session.CurrentRoom;
+        var placement=draft.Hit(room,cell,currentPage);
+        if(placement is null)
+        {
+            if(nativeEvidence is null) return;
+            try
+            {
+                var anchor=NativeTreePlacement.RemovalAnchor(nativeEvidence,cell);
+                var native=AssessNative(NativeTreePlacement.RemovalAsset,room,anchor);
+                if(native.Error is not null) throw new InvalidDataException(native.Error);
+                FinishDraft(draft.Place(room,NativeTreePlacement.RemovalAsset,anchor,currentPage));
+            }
+            catch(Exception ex) when(ex is InvalidDataException or ArgumentException or InvalidOperationException)
+            { ErrorStatus.Text="Remove blocked: "+ex.Message; }
+            return;
+        }
+        if(placement.Asset==NativeTreePlacement.RemovalAsset)
+        { ErrorStatus.Text="Tree already removed. Use Undo to restore it.";return; }
+        if(NativeOnlyInput.IsChecked==true&&sourceRom is not null&&renderer is not null&&catalog is not null)
+        {
+            try
+            {
+                NativeRomBuild.ValidatePlacements(sourceRom,renderer,catalog,
+                    project.Session.State.Placements.Values.Where(p=>p.Id!=placement.Id));
+            }
+            catch(InvalidDataException ex)
+            {
+                ErrorStatus.Text="Remove blocked: "+ex.Message;return;
+            }
+        }
         FinishDraft(draft.Remove(project.Session.CurrentRoom,placement.Id));
     }
 

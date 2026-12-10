@@ -2,6 +2,14 @@
 
 ## Unreleased — Roadmap 01 development
 
+- Place a complete native tree on supported ordinary ground; retain original room data and reject blocked footprints before export.
+
+- Edit individual cells inside ordinary native object runs, with bounded room relocation when necessary and shared project-wide export preflight.
+
+- Show native export eligibility before editing, default to native-supported edits, and locate a supported target for the selected asset. Explicit visual-only mode remains available.
+
+- Configure an existing local SameBoy executable and use Build & Play for supported development ROM candidates; retry the last verified build without discarding it on launch failure.
+
 - Build and export native development ROM/IPS candidates for byte-identical no-op and guarded same-size direct-cell substitutions; unsupported edits block export.
 
 - Save and reopen versioned local visual draft projects, with exact source ROM identity, restored room/view settings, staged saves and previous-version backups.

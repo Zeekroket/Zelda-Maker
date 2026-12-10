@@ -10,9 +10,9 @@ public sealed record DraftOperation(EditResult Result,string Message);
 public sealed class GraphicDraftEditor
 {
     private readonly EditorSession session;
-    private readonly Func<AssetId,RoomId,int,DraftAppearance?> resolve;
+    private readonly Func<AssetId,RoomId,int,Cell,DraftAppearance?> resolve;
 
-    public GraphicDraftEditor(EditorSession session,Func<AssetId,RoomId,int,DraftAppearance?> resolve)
+    public GraphicDraftEditor(EditorSession session,Func<AssetId,RoomId,int,Cell,DraftAppearance?> resolve)
     {
         this.session=session??throw new ArgumentNullException(nameof(session));
         this.resolve=resolve??throw new ArgumentNullException(nameof(resolve));
@@ -21,9 +21,9 @@ public sealed class GraphicDraftEditor
     private IEnumerable<Placement> InRoom(RoomId room) =>
         session.State.Placements.Values.Where(p=>p.Room==room);
 
-    private DraftAppearance? Appearance(AssetId asset,RoomId room,int page)
+    private DraftAppearance? Appearance(AssetId asset,RoomId room,int page,Cell anchor)
     {
-        var value=resolve(asset,room,page);
+        var value=resolve(asset,room,page,anchor);
         if(value is null || value.Cells.Count==0 || value.Cells.Distinct().Count()!=value.Cells.Count)
             return null;
         int width=checked((value.Cells.Max(c=>c.X)-value.Cells.Min(c=>c.X)+1)*16);
@@ -38,7 +38,7 @@ public sealed class GraphicDraftEditor
     {
         foreach(var placement in InRoom(room))
         {
-            var appearance=Appearance(placement.Asset,room,page);
+            var appearance=Appearance(placement.Asset,room,page,placement.Anchor);
             if(appearance is not null && Occupied(appearance,placement.Anchor).Contains((cell.X,cell.Y)))
                 return placement;
         }
@@ -57,14 +57,14 @@ public sealed class GraphicDraftEditor
     // The preview and commit use the same geometric/overlap checks.
     private (string? Error,Placement? Replacement) AssessPlace(RoomId room,AssetId asset,Cell anchor,int page)
     {
-        var appearance=Appearance(asset,room,page);
+        var appearance=Appearance(asset,room,page,anchor);
         if(appearance is null) return ("No resolved graphic candidate in this room.",null);
         if(!AssetFootprint.Fits(appearance.Cells,anchor)) return ("Footprint extends outside the room.",null);
         var occupied=Occupied(appearance,anchor);
         Placement? replacement=null;
         foreach(var existing in InRoom(room))
         {
-            var other=Appearance(existing.Asset,room,page);
+            var other=Appearance(existing.Asset,room,page,existing.Anchor);
             if(other is null) return ("Existing draft appearance is unresolved.",null);
             var otherCells=Occupied(other,existing.Anchor);
             if(!occupied.Overlaps(otherCells)) continue;
@@ -100,13 +100,15 @@ public sealed class GraphicDraftEditor
     {
         if(!session.State.Placements.TryGetValue(id,out var previous)||previous.Room!=room)
             return "Select an existing draft placement.";
-        var appearance=Appearance(previous.Asset,room,page);
+        if(previous.Asset==NativeTreePlacement.RemovalAsset)
+            return "A removal refers to its original tree and cannot be moved.";
+        var appearance=Appearance(previous.Asset,room,page,anchor);
         if(appearance is null || !AssetFootprint.Fits(appearance.Cells,anchor))
             return "Unresolved or outside-room footprint.";
         var occupied=Occupied(appearance,anchor);
         foreach(var existing in InRoom(room).Where(p=>p.Id!=id))
         {
-            var other=Appearance(existing.Asset,room,page);
+            var other=Appearance(existing.Asset,room,page,existing.Anchor);
             if(other is null || occupied.Overlaps(Occupied(other,existing.Anchor)))
                 return "Would overlap another draft placement.";
         }
@@ -138,7 +140,7 @@ public sealed class GraphicDraftEditor
                 var occupied=new HashSet<(int X,int Y)>();
                 foreach(var placement in group)
                 {
-                    var appearance=Appearance(placement.Asset,placement.Room,page);
+                    var appearance=Appearance(placement.Asset,placement.Room,page,placement.Anchor);
                     if(appearance is null||!AssetFootprint.Fits(appearance.Cells,placement.Anchor))
                         throw new InvalidDataException("A saved draft placement has an unresolved or invalid graphic footprint.");
                     foreach(var cell in Occupied(appearance,placement.Anchor))
@@ -153,7 +155,7 @@ public sealed class GraphicDraftEditor
         var pixels=original.Pixels.ToArray();
         foreach(var placement in InRoom(room))
         {
-            var appearance=Appearance(placement.Asset,room,page)
+            var appearance=Appearance(placement.Asset,room,page,placement.Anchor)
                 ??throw new InvalidOperationException("Draft appearance is unresolved.");
             if(!AssetFootprint.Fits(appearance.Cells,placement.Anchor))
                 throw new InvalidOperationException("Draft footprint outside room.");

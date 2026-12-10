@@ -56,6 +56,26 @@ public static class NativeOverworldMacros
             Immediate(reader, handler + 0x23, 0x16) == 0xF1 &&
             Immediate(reader, handler + 0x27, 0x16) == 0x0F, "tree run");
         int copy = reader.ResolvePointer(Bank, reader.ReadUInt16(Bank, handler + 0x1B));
+        // Independently verify the address semantics consumed by the
+        // padded room mapping. Resolve the writer through the native call.
+        Require(Immediate(reader, handler + 2, 0xC6) == 0x11 &&
+            Immediate(reader, handler + 5, 0xE6) == 0x0F &&
+            reader.ReadByte(Bank, handler + 6) == 0x20 &&
+            reader.ReadByte(Bank, handler + 7) == 4 &&
+            Immediate(reader, handler + 10, 0xD6) == 0x10 &&
+            reader.ReadByte(Bank, handler + 14) == 0x21 &&
+            reader.ReadUInt16(Bank, handler + 15) == 0xD700 &&
+            reader.ReadByte(Bank, handler + 17) == 0x19 &&
+            reader.ReadByte(Bank, handler + 0x28) == 0x7D &&
+            reader.ReadByte(Bank, handler + 0x29) == 0x82 &&
+            reader.ReadByte(Bank, handler + 0x2A) == 0x6F &&
+            reader.ReadByte(Bank, copy + 9) == 0x22 &&
+            reader.ReadByte(Bank, copy + 19) == 0x32 &&
+            reader.ReadByte(Bank, copy + 20) == 0x7D &&
+            Immediate(reader, copy + 22, 0xC6) == 0x10 &&
+            reader.ReadByte(Bank, copy + 23) == 0x6F &&
+            reader.ReadByte(Bank, copy + 41) == 0x22 &&
+            reader.ReadByte(Bank, copy + 59) == 0x77, "tree room addresses");
         byte topLeft = Immediate(reader, copy + 4, 0x3E);
         byte topRight = Immediate(reader, copy + 14, 0x3E);
         int leftOverlap = topLeft + Immediate(reader, copy + 8, 0xC6);
