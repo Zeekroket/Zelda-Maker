@@ -201,13 +201,31 @@ internal static class NativeRomBuildTests
         // earlier member is removed, or remove that member alone.
         var clippedRaw=new byte[VerifiedRom.Size];
         new byte[]{3,4,0x83,0x25,0xF5,0x79,0xF5,0xFE}.CopyTo(clippedRaw,9*0x4000+0x100);
-        int border=0x4000+0x2CA5;
+        // Deliberately relocate the table and handler from the reference
+        // offsets: the real revision must be followed through its operands.
+        const int call=0x3290,handlerOffset=0x2D00,tableOffset=0x2CD7;
+        int border=0x4000+tableOffset;
         var pad=Enumerable.Range(0,12).Concat(Enumerable.Range(1,8)
             .SelectMany(y=>new[]{16*y,16*y+11})).Concat(Enumerable.Range(0x90,12))
             .Append(0xFF).Select(x=>(byte)x).ToArray();
         pad.CopyTo(clippedRaw,border);
-        new byte[]{0x01,0xA5,0x6C}.CopyTo(clippedRaw,0x4000+0x2CCE);
-        new byte[]{0x36,0xFF}.CopyTo(clippedRaw,0x4000+0x2CCE+15);
+        for(int i=0;i<3;i++)
+        {
+            int at=call+i*8;
+            clippedRaw[at]=0x3E;clippedRaw[at+1]=new byte[]{1,0x36,0x21}[i];
+            clippedRaw[at+2]=0xEA;clippedRaw[at+4]=0x21;clippedRaw[at+5]=0xCD;
+        }
+        clippedRaw[call+6]=(byte)(handlerOffset&255);
+        clippedRaw[call+7]=(byte)((handlerOffset+0x4000)>>8);
+        clippedRaw[call+24]=0xC3;
+        int h=0x4000+handlerOffset;
+        clippedRaw[h]=0x01;clippedRaw[h+1]=(byte)(tableOffset&255);
+        clippedRaw[h+2]=(byte)((tableOffset+0x4000)>>8);
+        clippedRaw[h+3]=0x0A;clippedRaw[h+4]=0xFE;clippedRaw[h+5]=0xFF;
+        clippedRaw[h+6]=0x28;clippedRaw[h+7]=0x0C;
+        clippedRaw[h+11]=0x21;clippedRaw[h+13]=0xD7;clippedRaw[h+14]=0x19;
+        clippedRaw[h+15]=0x36;clippedRaw[h+16]=0xFF;clippedRaw[h+17]=0x03;
+        clippedRaw[h+18]=0x18;clippedRaw[h+19]=0xEF;clippedRaw[h+20]=0xC9;
         var clippedReader=new BankedRomReader(clippedRaw);
         NativeTreePlacement.VerifyPaddedBorder(clippedReader);
         var clippedStream=NativeStreams.ReadRoom(clippedReader,9,0x100);
@@ -234,7 +252,14 @@ internal static class NativeRomBuildTests
                 .SequenceEqual(new byte[]{3,4,0x25,0xF5,0x29,0xF5,0x79,0xF5,0xFE})&&
             Reject(()=>ClipRemove(new Cell(10,2))));
         var badBorder=clippedRaw.ToArray();badBorder[border]=0xFF;
+        var badCall=clippedRaw.ToArray();badCall[call+5]=0;
+        var badHandler=clippedRaw.ToArray();badHandler[h+14]=0;
+        var ambiguousCall=clippedRaw.ToArray();
+        Array.Copy(clippedRaw,call,ambiguousCall,call+0x40,25);
         check("native-tree-border-guard",Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(badBorder)))&&
+            Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(badCall)))&&
+            Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(badHandler)))&&
+            Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(ambiguousCall)))&&
             !NativeTreePlacement.HasVisibleAnchor(new Cell(15,0))&&!NativeTreePlacement.HasVisibleAnchor(new Cell(0,15)));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&

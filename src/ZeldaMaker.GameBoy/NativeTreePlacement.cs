@@ -30,10 +30,33 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
 
     public static void VerifyPaddedBorder(BankedRomReader reader)
     {
-        const int table=0x2CA5,handler=0x2CCE;
-        if(reader.ReadByte(1,handler)!=0x01||reader.ReadUInt16(1,handler+1)!=0x6CA5||
-            reader.ReadByte(1,handler+15)!=0x36||reader.ReadByte(1,handler+16)!=0xFF)
+        // Resolve the revision's own room-completion call rather than
+        // assuming the reference revision's bank-01 routine address.
+        // Match the three bank-selected calls in the bounded loader region.
+        bool BankCall(int at,byte bank) =>
+            reader.ReadByte(0,at)==0x3E&&reader.ReadByte(0,at+1)==bank&&
+            reader.ReadByte(0,at+2)==0xEA&&reader.ReadUInt16(0,at+3)==0x2100&&
+            reader.ReadByte(0,at+5)==0xCD;
+        var calls=Enumerable.Range(0x3200,0x180).Where(at=>
+            BankCall(at,1)&&BankCall(at+8,0x36)&&BankCall(at+16,0x21)&&
+            reader.ReadByte(0,at+24)==0xC3).ToArray();
+        if(calls.Length!=1)
+            throw new InvalidDataException("Native room border call site is unresolved.");
+        int handler=reader.ResolvePointer(1,reader.ReadUInt16(0,calls[0]+6));
+        // Guard the native table iterator and its write to the padded
+        // object area, including its termination and loop branches.
+        if(reader.ReadByte(1,handler)!=0x01||
+            reader.ReadByte(1,handler+3)!=0x0A||
+            reader.ReadByte(1,handler+4)!=0xFE||reader.ReadByte(1,handler+5)!=0xFF||
+            reader.ReadByte(1,handler+6)!=0x28||reader.ReadByte(1,handler+7)!=0x0C||
+            reader.ReadByte(1,handler+11)!=0x21||reader.ReadUInt16(1,handler+12)!=0xD700||
+            reader.ReadByte(1,handler+14)!=0x19||
+            reader.ReadByte(1,handler+15)!=0x36||reader.ReadByte(1,handler+16)!=0xFF||
+            reader.ReadByte(1,handler+17)!=0x03||
+            reader.ReadByte(1,handler+18)!=0x18||reader.ReadByte(1,handler+19)!=0xEF||
+            reader.ReadByte(1,handler+20)!=0xC9)
             throw new InvalidDataException("Native room border guard failed.");
+        int table=reader.ResolvePointer(1,reader.ReadUInt16(1,handler+1));
         var expected=Enumerable.Range(0,12).Concat(Enumerable.Range(1,8)
             .SelectMany(y=>new[]{16*y,16*y+11})).Concat(Enumerable.Range(0x90,12))
             .Append(0xFF).Select(x=>(byte)x).ToArray();
