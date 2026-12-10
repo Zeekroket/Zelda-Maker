@@ -164,7 +164,14 @@ public sealed class OverworldAssetCatalog
         if(RemovalFloor(room) is not byte floor||
             renderer.RenderMetatile(room.Slot,floor,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
             return null;
-        return RemovalFloorAppearance(tile,anchor);
+        try
+        {
+            var member=NativeTreePlacement.FindMember(NativeFootprintEvidence.Read(renderer,room),anchor).Member;
+            if(member.Anchor!=anchor) return null;
+            var cells=member.VisibleCells.Select(p=>new FootprintCell(p.X-anchor.X,p.Y-anchor.Y)).ToArray();
+            return RemovalFloorAppearance(tile,cells);
+        }
+        catch(InvalidDataException) { return null; }
     }
 
     // Only the visible part is represented in the editor/project footprint.
@@ -173,12 +180,18 @@ public sealed class OverworldAssetCatalog
     {
         if(!NativeTreePlacement.HasVisibleAnchor(anchor)||tile.Width!=16||tile.Height!=16) return null;
         int columns=Math.Min(2,10-anchor.X),rows=Math.Min(2,8-anchor.Y);
-        int width=columns*16,height=rows*16;
+        var cells=Enumerable.Range(0,rows).SelectMany(y=>
+            Enumerable.Range(0,columns).Select(x=>new FootprintCell(x,y))).ToArray();
+        return RemovalFloorAppearance(tile,cells);
+    }
+
+    public static DraftAppearance? RemovalFloorAppearance(CgbFrame tile,IReadOnlyList<FootprintCell> cells)
+    {
+        if(cells.Count==0||tile.Width!=16||tile.Height!=16||cells.Any(c=>c.X<0||c.Y<0)) return null;
+        int width=(cells.Max(c=>c.X)+1)*16,height=(cells.Max(c=>c.Y)+1)*16;
         var pixels=new CgbPixel[width*height];
         for(int y=0;y<height;y++)
             for(int x=0;x<width;x++) pixels[y*width+x]=tile.At(x%16,y%16);
-        var cells=Enumerable.Range(0,rows).SelectMany(y=>
-            Enumerable.Range(0,columns).Select(x=>new FootprintCell(x,y))).ToArray();
         return new(cells,new CgbFrame(width,height,pixels));
     }
 

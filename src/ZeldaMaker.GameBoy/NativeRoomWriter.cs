@@ -19,11 +19,12 @@ public static class NativeRoomWriter
             if(removals.Remove(command.Offset,out var removedTrees))
             {
                 if(changes.Length!=0) throw new InvalidDataException("Conflicting native tree edits.");
-                var anchors=NativeTreePlacement.CommandAnchors(command);
-                var positions=anchors.Select(a=>(byte)(a.Y*16+a.X)).ToArray();
+                var members=NativeTreePlacement.CommandMembers(command);
+                if(!NativeTreePlacement.CanRewrite(command))
+                    throw new InvalidDataException("Native tree run leaves room object memory.");
+                var positions=members.Select(m=>NativeTreePlacement.EncodedPosition(m.Start)).ToArray();
                 var removed=removedTrees.Select(t=>t.Position).ToHashSet();
-                if(!anchors.All(NativeTreePlacement.HasVisibleAnchor)||
-                    removed.Count!=removedTrees.Length||
+                if(removed.Count!=removedTrees.Length||
                     removedTrees.Any(t=>t.ObjectId!=0xF5||!positions.Contains(t.Position))||
                     (command.Kind==NativeCommandKind.Object?command.Length!=2:command.Length!=3))
                     throw new InvalidDataException("Invalid removed tree command.");
@@ -34,7 +35,8 @@ public static class NativeRoomWriter
                     if(removed.Contains(positions[i])) {i++;continue;}
                     int end=i+1;
                     while(end<positions.Length&&!removed.Contains(positions[end])) end++;
-                    if(end-i>1) bytes.Add((byte)((command.Opcode&0xF0)|(end-i)));
+                    if(end-i>1||!NativeTreePlacement.CanEncodeDirect(positions[i]))
+                        bytes.Add((byte)((command.Kind==NativeCommandKind.VerticalRun?0xC0:0x80)|(end-i)));
                     bytes.Add(positions[i]);bytes.Add(0xF5);
                     i=end;
                 }

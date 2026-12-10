@@ -261,6 +261,40 @@ internal static class NativeRomBuildTests
             Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(badHandler)))&&
             Reject(()=>NativeTreePlacement.VerifyPaddedBorder(new BankedRomReader(ambiguousCall)))&&
             !NativeTreePlacement.HasVisibleAnchor(new Cell(15,0))&&!NativeTreePlacement.HasVisibleAnchor(new Cell(0,15)));
+        // Left/top positions are native padding addresses, not x/y 15.
+        var wrapRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x83,0x2F,0xF5,0xF5,0xF5,0xFE}.CopyTo(wrapRaw,9*0x4000+0x100);
+        var wrapReader=new BankedRomReader(wrapRaw);
+        var wrapStream=NativeStreams.ReadRoom(wrapReader,9,0x100);
+        var wrapCells=Enumerable.Repeat((byte)4,80).ToArray();
+        wrapCells[20]=33;wrapCells[30]=35;
+        for(int x=1;x<=3;x+=2)
+        {
+            wrapCells[20+x]=32;wrapCells[21+x]=33;
+            wrapCells[30+x]=34;wrapCells[31+x]=35;
+        }
+        wrapCells[5]=34;wrapCells[6]=35;
+        var wrapEvidence=NativeFootprintEvidence.Analyze(wrapCells,
+            wrapStream.Commands.Select((command,i)=>new NativeObjectBinding(
+                new(NativeDomain.Object,6,"primary",i),NativeModelRules.ObjectId(NativeRoomGroup.Overworld,command),command)),
+            new[]{macro});
+        NativeTreePlacement WrappedRemove(Cell a)=>NativeTreePlacement.PlanRemoval(room with {Stream=wrapStream},
+            overlay with {Overlay=wrapCells},wrapEvidence,macro,a,Physics,true,
+            Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        var left=WrappedRemove(new Cell(0,2));var top=WrappedRemove(new Cell(5,0));
+        check("native-tree-left-top-removal",left.Position==0x2F&&top.Position==0xF5&&
+            left.OverlayEdits.Count==2&&top.OverlayEdits.Count==2&&
+            NativeTreePlacement.RemovalAnchor(wrapEvidence,new Cell(0,3))==new Cell(0,2)&&
+            NativeTreePlacement.RemovalAnchor(wrapEvidence,new Cell(6,0))==new Cell(5,0)&&
+            NativeRoomWriter.Rewrite(wrapReader,wrapStream,Array.Empty<NativeCellPlan>(),new[]{left,top})
+                .SequenceEqual(new byte[]{3,4,0x82,0x21,0xF5,0xFE}));
+        var members=NativeTreePlacement.CommandMembers(new NativeCommand(0,NativeCommandKind.HorizontalRun,0x83,0x2D,0xF5,0,0,3));
+        check("native-tree-address-mapping",members.Count==3&&members[0].Anchor is null&&
+            members[1].Anchor==new Cell(0,3)&&members[2].Anchor==new Cell(1,3)&&
+            Enumerable.Range(0,256).All(p=>NativeTreePlacement.EncodedPosition(
+                NativeTreePlacement.NativeStart((byte)p))==(byte)p)&&
+            !NativeTreePlacement.CanEncodeDirect(0xE2)&&!NativeTreePlacement.CanEncodeDirect(0xFE)&&
+            !NativeTreePlacement.CanRewrite(new NativeCommand(0,NativeCommandKind.HorizontalRun,0x82,0xDE,0xF5,0,0,3)));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

@@ -63,14 +63,27 @@ public sealed class NativeFootprintEvidence
             IReadOnlyList<NativeMacroCell> relative=macro?.Cells ??
                 Array.AsReadOnly(new[]{new NativeMacroCell(0,0,Array.AsReadOnly(new[]{binding.Id.Value}))});
             var cells=new List<NativeFootprintCell>();
-            for(int i=0;i<count;i++)
-                foreach(var part in relative)
-                {
-                    int x=(position&15)+part.X+(command.Kind==NativeCommandKind.HorizontalRun?i*stride:0);
-                    int y=(position>>4)+part.Y+(command.Kind==NativeCommandKind.VerticalRun?i*stride:0);
-                    byte? actual=(uint)x<10&&(uint)y<8?overlay[y*10+x]:null;
-                    cells.Add(new(x,y,Array.AsReadOnly(part.MetatileCandidates.ToArray()),actual));
-                }
+            if(binding.Id.Value==0xF5&&macro is not null&&relative.Count==4&&
+                relative.All(p=>p.X is 0 or 1&&p.Y is 0 or 1))
+            {
+                foreach(var member in NativeTreePlacement.CommandMembers(command))
+                    foreach(var part in relative)
+                    {
+                        int address=member.Addresses[part.Y*2+part.X];
+                        int x=(address&15)-1,y=(address>>4)-1;
+                        byte? actual=NativeTreePlacement.IsVisibleAddress(address)?overlay[y*10+x]:null;
+                        cells.Add(new(x,y,Array.AsReadOnly(part.MetatileCandidates.ToArray()),actual));
+                    }
+            }
+            else
+                for(int i=0;i<count;i++)
+                    foreach(var part in relative)
+                    {
+                        int x=(position&15)+part.X+(command.Kind==NativeCommandKind.HorizontalRun?i*stride:0);
+                        int y=(position>>4)+part.Y+(command.Kind==NativeCommandKind.VerticalRun?i*stride:0);
+                        byte? actual=(uint)x<10&&(uint)y<8?overlay[y*10+x]:null;
+                        cells.Add(new(x,y,Array.AsReadOnly(part.MetatileCandidates.ToArray()),actual));
+                    }
             string? limitation=cells.Any(c=>c.Overlay is null)
                 ?"Footprint extends beyond the visible room; native boundary behavior unresolved."
                 :macro is not null && macro.ContextRule!=NativeMacroContextRule.Fixed

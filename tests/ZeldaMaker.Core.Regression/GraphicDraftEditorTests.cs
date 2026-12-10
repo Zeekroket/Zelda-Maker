@@ -64,6 +64,11 @@ internal static class GraphicDraftEditorTests
         check("draft-clipped-removal",clippedApplied&&clippedEditor.Hit(room,new Cell(9,7),0)?.Asset==removal&&
             clippedEditor.Hit(room,new Cell(8,7),0) is null&&clippedFrame.At(159,127).ColorWord==0x1F&&
             clippedFrame.At(143,127).ColorWord==0&&clippedSession.Undo()&&clippedSession.Redo());
+        var leftAppearance=OverworldAssetCatalog.RemovalFloorAppearance(graphic,
+            new[]{new FootprintCell(0,0),new FootprintCell(0,1)});
+        check("draft-left-top-removal-preview",leftAppearance is not null&&
+            leftAppearance.Frame.Width==16&&leftAppearance.Frame.Height==32&&
+            leftAppearance.Cells.Count==2&&AssetFootprint.Fits(leftAppearance.Cells,new Cell(0,2)));
         check("draft-original-removal-history",removed&&removalId is not null&&
             editor.Move(room,removalId,new Cell(3,4),0).Result==EditResult.InvalidChange&&
             session.Undo()&&editor.Hit(room,new Cell(3,3),0) is null&&

@@ -134,14 +134,20 @@ internal static class LocalWorkflowProbe
                 var room=new RoomId("overworld",slot,"primary");
                 var evidence=NativeFootprintEvidence.Read(renderer,context);
                 foreach(var c in evidence.Commands.Where(c=>c.Binding.Id.Value==0xF5))
-                foreach(var anchor in NativeTreePlacement.CommandAnchors(c.Binding.Command))
+                foreach(var member in NativeTreePlacement.CommandMembers(c.Binding.Command))
                 {
                     bool run=c.Binding.Command.Kind!=NativeCommandKind.Object;
                     try
                     {
+                        var anchor=member.Anchor??throw new InvalidDataException("No visible cells for this native tree member.");
+                        var selected=NativeTreePlacement.FindMember(evidence,anchor);
+                        if(selected.Owner!=c||selected.Member.Start!=member.Start)
+                            throw new InvalidDataException("Original tree member identity is unresolved.");
                         var plan=NativeRomBuild.PlanPlacement(source,renderer,catalog,room,
                             NativeTreePlacement.RemovalAsset,anchor);
-                        if(plan?.Tree?.RemovedCommandOffset is null) continue;
+                        if(plan?.Tree?.RemovedCommandOffset!=c.Binding.Command.Offset||
+                            plan.Tree.Position!=NativeTreePlacement.EncodedPosition(member.Start))
+                            throw new InvalidDataException("Original tree member identity is unresolved.");
                         var project=new WorkspaceProject("Removal check",source.Sha256,
                             new ProjectState(new ProjectId(Guid.NewGuid())),room);
                         var editor=new GraphicDraftEditor(project.Session,(id,r,page,a)=>
