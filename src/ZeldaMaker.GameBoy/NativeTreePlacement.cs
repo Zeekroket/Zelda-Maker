@@ -59,14 +59,18 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
     public static bool CompleteVisible(Cell anchor) => anchor.X<=8&&anchor.Y<=6;
     public static bool HasVisibleAnchor(Cell anchor) => anchor.X<10&&anchor.Y<8;
 
-    public static bool CanRewrite(NativeCommand command) =>
-        CommandMembers(command).All(m=>m.Addresses.All(a=>(uint)a<256))&&
-        CommandMembers(command).Select(m=>m.Start).Distinct().Count()==CommandMembers(command).Count;
+    public static bool CanRewrite(NativeCommand command)
+    {
+        if(command.Kind==NativeCommandKind.Object&&!CanEncodeDirect(command.Opcode)) return false;
+        var members=CommandMembers(command);
+        return members.All(m=>m.Addresses.All(a=>(uint)a<256))&&
+            members.Select(m=>m.Start).Distinct().Count()==members.Count;
+    }
 
     // A standalone command may use a coordinate which is also a stream
     // opcode. In that case retain an explicit length-one run.
     public static bool CanEncodeDirect(byte position) =>
-        (position>>4) is not (8 or 12 or 14)&&position!=0xFE;
+        (position>>4) is not (8 or 10 or 12 or 14)&&position!=0xFE;
 
     public static void VerifyPaddedBorder(BankedRomReader reader)
     {

@@ -289,11 +289,26 @@ internal static class NativeRomBuildTests
             NativeRoomWriter.Rewrite(wrapReader,wrapStream,Array.Empty<NativeCellPlan>(),new[]{left,top})
                 .SequenceEqual(new byte[]{3,4,0x82,0x21,0xF5,0xFE}));
         var members=NativeTreePlacement.CommandMembers(new NativeCommand(0,NativeCommandKind.HorizontalRun,0x83,0x2D,0xF5,0,0,3));
+        var reservedRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0xC2,0x60,0xF5,0xFE}.CopyTo(reservedRaw,9*0x4000+0x100);
+        var reservedReader=new BankedRomReader(reservedRaw);
+        var reservedStream=NativeStreams.ReadRoom(reservedReader,9,0x100);
+        var reservedCells=Enumerable.Repeat((byte)4,80).ToArray();
+        reservedCells[60]=32;reservedCells[61]=33;reservedCells[70]=34;reservedCells[71]=35;
+        var reservedEvidence=NativeFootprintEvidence.Analyze(reservedCells,
+            new[]{new NativeObjectBinding(new(NativeDomain.Object,6,"primary",0),
+                new(NativeRoomGroup.Overworld,0xF5),reservedStream.Commands[0])},new[]{macro});
+        var reservedRemoval=NativeTreePlacement.PlanRemoval(room with {Stream=reservedStream},
+            overlay with {Overlay=reservedCells},reservedEvidence,macro,new Cell(0,6),
+            Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
         check("native-tree-address-mapping",members.Count==3&&members[0].Anchor is null&&
             members[1].Anchor==new Cell(0,3)&&members[2].Anchor==new Cell(1,3)&&
             Enumerable.Range(0,256).All(p=>NativeTreePlacement.EncodedPosition(
                 NativeTreePlacement.NativeStart((byte)p))==(byte)p)&&
-            !NativeTreePlacement.CanEncodeDirect(0xE2)&&!NativeTreePlacement.CanEncodeDirect(0xFE)&&
+            !NativeTreePlacement.CanEncodeDirect(0xA0)&&!NativeTreePlacement.CanEncodeDirect(0xE2)&&
+            !NativeTreePlacement.CanEncodeDirect(0xFE)&&
+            NativeRoomWriter.Rewrite(reservedReader,reservedStream,Array.Empty<NativeCellPlan>(),new[]{reservedRemoval})
+                .SequenceEqual(new byte[]{3,4,0xC1,0x80,0xF5,0xFE})&&
             !NativeTreePlacement.CanRewrite(new NativeCommand(0,NativeCommandKind.HorizontalRun,0x82,0xDE,0xF5,0,0,3)));
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&

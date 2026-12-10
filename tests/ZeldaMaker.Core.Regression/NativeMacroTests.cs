@@ -23,6 +23,15 @@ internal static class NativeMacroTests
         var fixture = new byte[64 * BankedRomReader.BankSize];
         Put(fixture, 0x3581, 0x21, 0x8B, 0x75);
         Pointer(fixture, 0x358B, 0x1000);
+        Put(fixture, 0x1001, 0xC6,0x11);
+        Put(fixture, 0x1004, 0xE6,0x0F,0x20,4);
+        Put(fixture, 0x1009, 0xD6,0x10);
+        Put(fixture, 0x100E, 0x21,0,0xD7,0x19);
+        Put(fixture, 0x1028, 0x7D,0x82,0x6F);
+        Put(fixture, 0x1109, 0x22);
+        Put(fixture, 0x1113, 0x32,0x7D,0xC6,0x10,0x6F);
+        Put(fixture, 0x1129, 0x22);
+        Put(fixture, 0x113B, 0x77);
         Put(fixture, 0x101A, 0xCD);
         Pointer(fixture, 0x101B, 0x1100);
         Put(fixture, 0x1022, 0x16, 0xF1);
@@ -59,7 +68,10 @@ internal static class NativeMacroTests
             definitions[1].Cells[1].X == -1 && definitions[1].Cells[1].Y == 2 &&
             definitions[5].ContextRule == NativeMacroContextRule.RoomStatus &&
             definitions[5].Cells[1].MetatileCandidates.SequenceEqual(new byte[] { 21,31 }));
+        var wrongAddress=fixture.ToArray();
+        Put(wrongAddress,0x1002,0x12);
         Put(fixture, 0x1200 + 0x40 + 0x22, 0);
-        check("native-macro-malformed", Reject(() => NativeOverworldMacros.Read(new BankedRomReader(fixture))));
+        check("native-macro-malformed", Reject(() => NativeOverworldMacros.Read(new BankedRomReader(fixture)))&&
+            Reject(()=>NativeOverworldMacros.Read(new BankedRomReader(wrongAddress))));
     }
 }
