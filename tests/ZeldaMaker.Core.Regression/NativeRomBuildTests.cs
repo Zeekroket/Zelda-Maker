@@ -310,6 +310,40 @@ internal static class NativeRomBuildTests
             NativeRoomWriter.Rewrite(reservedReader,reservedStream,Array.Empty<NativeCellPlan>(),new[]{reservedRemoval})
                 .SequenceEqual(new byte[]{3,4,0xC1,0x80,0xF5,0xFE})&&
             !NativeTreePlacement.CanRewrite(new NativeCommand(0,NativeCommandKind.HorizontalRun,0x82,0xDE,0xF5,0,0,3)));
+        var overlapRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x22,9,0x22,0xF5,0x23,0xF5,0xFE}.CopyTo(overlapRaw,9*0x4000+0x100);
+        var overlapReader=new BankedRomReader(overlapRaw);
+        var overlapStream=NativeStreams.ReadRoom(overlapReader,9,0x100);
+        var overlapCells=Enumerable.Repeat((byte)4,80).ToArray();
+        overlapCells[22]=32;overlapCells[23]=36;overlapCells[24]=33;
+        overlapCells[32]=34;overlapCells[33]=38;overlapCells[34]=35;
+        NativeFootprintEvidence OverlapEvidence(byte[] cells)=>NativeFootprintEvidence.Analyze(cells,
+            overlapStream.Commands.Select((command,i)=>new NativeObjectBinding(
+                new(NativeDomain.Object,6,"primary",i),NativeModelRules.ObjectId(NativeRoomGroup.Overworld,command),command)),
+            new[]{macro});
+        var overlapEvidence=OverlapEvidence(overlapCells);
+        NativeTreePlacement OverlapRemove(Cell a,byte[] cells)=>NativeTreePlacement.PlanRemoval(
+            room with {Stream=overlapStream},overlay with {Overlay=cells},OverlapEvidence(cells),
+            macro,a,Physics,true,Array.Empty<NativeEntity>(),Array.Empty<NativeWarp>());
+        var firstOverlap=OverlapRemove(new Cell(2,2),overlapCells);
+        var secondOverlap=OverlapRemove(new Cell(3,2),overlapCells);
+        check("native-room-ordered-overlap",firstOverlap.OverlayEdits.Select(e=>e.After).SequenceEqual(new byte[]{9,32,4,34})&&
+            secondOverlap.OverlayEdits.Select(e=>e.After).SequenceEqual(new byte[]{33,4,35,4})&&
+            NativeTreePlacement.RemovalAnchor(overlapEvidence,new Cell(3,3))==new Cell(3,2)&&
+            NativeRoomWriter.Rewrite(overlapReader,overlapStream,Array.Empty<NativeCellPlan>(),new[]{firstOverlap})
+                .SequenceEqual(new byte[]{3,4,0x22,9,0x23,0xF5,0xFE}));
+        var mismatch=overlapCells.ToArray();mismatch[23]=32;
+        var hiddenRaw=new byte[VerifiedRom.Size];
+        new byte[]{3,4,0x22,0xF5,0x22,0xF5,0xFE}.CopyTo(hiddenRaw,9*0x4000+0x100);
+        var hiddenStream=NativeStreams.ReadRoom(new BankedRomReader(hiddenRaw),9,0x100);
+        var hiddenEvidence=NativeFootprintEvidence.Analyze(overlapCells,
+            hiddenStream.Commands.Select((command,i)=>new NativeObjectBinding(
+                new(NativeDomain.Object,6,"primary",i),NativeModelRules.ObjectId(NativeRoomGroup.Overworld,command),command)),
+            new[]{macro});
+        var hidden=hiddenEvidence.Commands[0];
+        check("native-room-replay-guards",Reject(()=>OverlapRemove(new Cell(2,2),mismatch))&&
+            NativeRoomReplay.Anchor(NativeRoomReplay.Writes(hiddenEvidence),hidden,
+                NativeTreePlacement.CommandMembers(hidden.Binding.Command)[0]) is null);
         check("native-cell-plan-rejection",Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,false,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,id=>(byte)(id==4?0:1),true,Array.Empty<NativeEntity>()))&&
             Reject(()=>NativeCellReplacement.Plan(room,overlay,evidence,new Cell(1,1),9,_=>0,true,new[]{new NativeEntity(0,0x11,1)}))&&

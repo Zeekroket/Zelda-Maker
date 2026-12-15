@@ -76,6 +76,13 @@ public static class NativeOverworldMacros
             reader.ReadByte(Bank, copy + 23) == 0x6F &&
             reader.ReadByte(Bank, copy + 41) == 0x22 &&
             reader.ReadByte(Bank, copy + 59) == 0x77, "tree room addresses");
+        // Branch thresholds are needed for ordered object reconstruction.
+        Require(Immediate(reader, copy+2, 0xFE)==0x10 &&
+            Immediate(reader, copy+12, 0xFE)==0x10 &&
+            Immediate(reader, copy+26, 0xFE)==0x8A &&
+            Immediate(reader, copy+30, 0xFE)==0x10 &&
+            Immediate(reader, copy+44, 0xFE)==0x8A &&
+            Immediate(reader, copy+48, 0xFE)==0x10, "tree conditional thresholds");
         byte topLeft = Immediate(reader, copy + 4, 0x3E);
         byte topRight = Immediate(reader, copy + 14, 0x3E);
         int leftOverlap = topLeft + Immediate(reader, copy + 8, 0xC6);

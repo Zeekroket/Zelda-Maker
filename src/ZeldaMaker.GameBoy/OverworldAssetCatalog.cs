@@ -158,18 +158,29 @@ public sealed class OverworldAssetCatalog
 
     public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page,Cell anchor)
     {
-        // The native floor need not appear elsewhere in the authored overlay.
-        // Render its exact metatile in this context, without catalog availability
-        // filtering. Native ownership and floor validity are checked separately.
-        if(RemovalFloor(room) is not byte floor||
-            renderer.RenderMetatile(room.Slot,floor,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
-            return null;
+        if(room.Alternate) return null;
+        var stream=renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
+            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream;
+        if(stream is null) return null;
         try
         {
-            var member=NativeTreePlacement.FindMember(NativeFootprintEvidence.Read(renderer,room),anchor).Member;
-            if(member.Anchor!=anchor) return null;
-            var cells=member.VisibleCells.Select(p=>new FootprintCell(p.X-anchor.X,p.Y-anchor.Y)).ToArray();
-            return RemovalFloorAppearance(tile,cells);
+            var evidence=NativeFootprintEvidence.Read(renderer,room);
+            var (owner,member)=NativeTreePlacement.FindMember(evidence,anchor);
+            if(NativeTreePlacement.RemovalAnchor(evidence,anchor)!=anchor) return null;
+            var changes=NativeRoomReplay.Remove(stream,evidence,owner,member);
+            var cells=changes.Select(c=>new FootprintCell(c.Cell.X-anchor.X,c.Cell.Y-anchor.Y)).ToArray();
+            int left=cells.Min(c=>c.X),top=cells.Min(c=>c.Y);
+            int width=(cells.Max(c=>c.X)-left+1)*16,height=(cells.Max(c=>c.Y)-top+1)*16;
+            var pixels=new CgbPixel[width*height];
+            for(int i=0;i<changes.Count;i++)
+            {
+                if(renderer.RenderMetatile(room.Slot,changes[i].After,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
+                    return null;
+                for(int y=0;y<16;y++)
+                    for(int x=0;x<16;x++)
+                        pixels[((cells[i].Y-top)*16+y)*width+(cells[i].X-left)*16+x]=tile.At(x,y);
+            }
+            return new(cells,new CgbFrame(width,height,pixels));
         }
         catch(InvalidDataException) { return null; }
     }

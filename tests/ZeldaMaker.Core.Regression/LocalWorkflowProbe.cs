@@ -139,7 +139,8 @@ internal static class LocalWorkflowProbe
                     bool run=c.Binding.Command.Kind!=NativeCommandKind.Object;
                     try
                     {
-                        var anchor=member.Anchor??throw new InvalidDataException("No visible cells for this native tree member.");
+                        var anchor=NativeRoomReplay.Anchor(NativeRoomReplay.Writes(evidence),c,member)
+                            ??throw new InvalidDataException("No selectable visible cells for this native tree member.");
                         var selected=NativeTreePlacement.FindMember(evidence,anchor);
                         if(selected.Owner!=c||selected.Member.Start!=member.Start)
                             throw new InvalidDataException("Original tree member identity is unresolved.");

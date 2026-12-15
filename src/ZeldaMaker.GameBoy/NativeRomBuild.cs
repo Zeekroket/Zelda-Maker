@@ -14,7 +14,7 @@ public static class NativeCellReplacement
 {
     // Native loader special cases with state, warp or chest side effects.
     // These are exclusions for this generic writer, not a catalog allowlist.
-    private static bool Ordinary(byte id) => id<0xF5 && id is not
+    internal static bool Ordinary(byte id) => id<0xF5 && id is not
         (0xE9 or 0x5E or 0x91 or 0xDC or 0xD8 or 0xD9 or 0xDA or 0xDB or
          0xC2 or 0xBA or 0xD3 or 0xE1 or 0xCB or 0x61 or 0xC6 or 0xC5 or
          0xE2 or 0xE3 or 0xA0 or 0xA1);
@@ -136,6 +136,29 @@ public static class NativeRomBuild
                 throw new InvalidDataException("Multiple edits target the same original cell.");
             var record=renderer.Inventory.Rooms.Single(r=>r.Id==group.Key);
             var stream=record.Stream!;
+            foreach(var plan in plans.Where(p=>p.Tree?.RemovedCommandOffset is not null))
+            {
+                var tree=plan.Tree!;
+                var command=stream.Commands.Single(x=>x.Offset==tree.RemovedCommandOffset);
+                var member=NativeTreePlacement.CommandMembers(command).Single(m=>
+                    NativeTreePlacement.EncodedPosition(m.Start)==tree.Position);
+                var area=member.VisibleCells.Select(c=>c.Y*10+c.X).ToHashSet();
+                int overlayBase=renderer.Inventory.Overworld[record.Slot].OverlayStorage.Bank*BankedRomReader.BankSize+
+                    renderer.Inventory.Overworld[record.Slot].OverlayStorage.Start;
+                foreach(var other in plans.Where(p=>!ReferenceEquals(p,plan)))
+                {
+                    if(other.OverlayEdits.Any(e=>area.Contains(e.Offset-overlayBase)))
+                        throw new InvalidDataException("Interacting native edits require a combined room reconstruction.");
+                    if(other.Tree?.RemovedCommandOffset is int otherOffset)
+                    {
+                        var otherCommand=stream.Commands.Single(x=>x.Offset==otherOffset);
+                        var otherMember=NativeTreePlacement.CommandMembers(otherCommand).Single(m=>
+                            NativeTreePlacement.EncodedPosition(m.Start)==other.Tree.Position);
+                        if(otherMember.VisibleCells.Any(c=>area.Contains(c.Y*10+c.X)))
+                            throw new InvalidDataException("Interacting native edits require a combined room reconstruction.");
+                    }
+                }
+            }
             var bytes=NativeRoomWriter.Rewrite(source.Reader,stream,
                 plans.Where(p=>p.Cell is not null).Select(p=>p.Cell!).ToArray(),
                 plans.Where(p=>p.Tree is not null).Select(p=>p.Tree!).ToArray());
@@ -195,7 +218,7 @@ public static class NativeRomBuild
                 NativeTreePlacement.VerifyPaddedBorder(source.Reader);
             foreach(int page in new[]{0,0x40,0x80,0xC0})
                 if(catalog.RemovalAppearance(context,page,anchor) is null)
-                    throw new InvalidDataException("Original floor graphics are unresolved.");
+                    throw new InvalidDataException("Reconstructed object graphics are unresolved.");
             return new(null,removal,removal.OverlayEdits);
         }
         var asset=catalog.Assets.SingleOrDefault(a=>a.Id==assetId)

@@ -112,18 +112,23 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
         NativeFootprintEvidence evidence,Cell selected)
     {
         if(!HasVisibleAnchor(selected)) throw new InvalidDataException("Tree cell lies outside the visible room.");
-        var owners=evidence.At(selected.X,selected.Y);
-        if(owners.Count!=1||owners[0].Binding.Id.Value!=0xF5)
-            throw new InvalidDataException("Select a uniquely owned original tree.");
-        var owner=owners[0];
-        var matches=CommandMembers(owner.Binding.Command).Where(m=>m.VisibleCells.Contains(selected)).ToArray();
+        var writes=NativeRoomReplay.Writes(evidence);
+        var last=writes.LastOrDefault(w=>w.Address==0x11+selected.X+16*selected.Y);
+        if(last?.TreeStart is not int treeStart)
+            throw new InvalidDataException("Select a visible original tree.");
+        var owner=last.Owner;
+        var matches=CommandMembers(owner.Binding.Command).Where(m=>m.Start==treeStart).ToArray();
         if(matches.Length!=1||!matches[0].Padded||!CanRewrite(owner.Binding.Command))
             throw new InvalidDataException("Original tree address or run is unresolved.");
         return (owner,matches[0]);
     }
 
-    public static Cell RemovalAnchor(NativeFootprintEvidence evidence,Cell selected) =>
-        FindMember(evidence,selected).Member.Anchor!;
+    public static Cell RemovalAnchor(NativeFootprintEvidence evidence,Cell selected)
+    {
+        var (owner,member)=FindMember(evidence,selected);
+        return NativeRoomReplay.Anchor(NativeRoomReplay.Writes(evidence),owner,member)
+            ??throw new InvalidDataException("Original tree has no visible selection.");
+    }
 
     private static bool IsBaseTree(NativeOverworldMacro macro) =>
         macro.Id==0xF5&&macro.ContextRule==NativeMacroContextRule.UnderlyingObjects&&
@@ -134,9 +139,8 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
         evidence.Commands.Any(c=>c!=verifiedOwner&&c.Binding.Id.Value!=0xF5&&c.Cells.Any(p=>
             ((uint)p.X>=10||(uint)p.Y>=8)&&((p.X+16*p.Y)&255)==position));
 
-    // Remove a base tree on untouched ordinary floor, including the visible
-    // part at the right/bottom padded border. Other clipped/wrapped, overlap
-    // and conditional variants remain blocked.
+    // Remove one native member and reconstruct changed visible values in
+    // original command order. Unresolved graphics, state and storage remain blocked.
     public static NativeTreePlacement PlanRemoval(NativeRoomRecord room,NativeOverworld overlay,
         NativeFootprintEvidence evidence,NativeOverworldMacro macro,Cell anchor,
         Func<byte,byte> physics,bool storageExclusive,IReadOnlyList<NativeEntity> entities,
@@ -149,7 +153,7 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
         if(!IsBaseTree(macro)||evidence.Commands.Any(c=>c.Cells.Count==0))
             throw new InvalidDataException("Original tree ownership is unresolved.");
         var (owner,member)=FindMember(evidence,anchor);
-        if(member.Anchor!=anchor)
+        if(RemovalAnchor(evidence,anchor)!=anchor)
             throw new InvalidDataException("Select the original tree anchor.");
         var command=owner.Binding.Command;
         if(owner.Cells.Count!=4*CommandMembers(command).Count||
@@ -158,24 +162,17 @@ public sealed record NativeTreePlacement(byte Position,byte ObjectId,IReadOnlyLi
             !room.Stream.Commands.Contains(command))
             throw new InvalidDataException("Original tree command is unresolved.");
         var edits=new List<NativeByteEdit>(4);
-        foreach(var part in macro.Cells)
+        foreach(var change in NativeRoomReplay.Remove(room.Stream,evidence,owner,member))
         {
-            int address=member.Addresses[part.Y*2+part.X];
-            if(!IsVisibleAddress(address)) continue;
-            var cell=VisibleCell(address);
-            int x=cell.X,y=cell.Y,index=y*10+x,position=y*16+x;
-            byte before=overlay.Overlay[index];
-            var owners=evidence.At(x,y);
-            if(owners.Count!=1||owners[0]!=owner||
-                owner.Cells.Count(p=>p.X==x&&p.Y==y)!=1||
-                part.MetatileCandidates.Count==0||
-                before!=part.MetatileCandidates[0]||physics(before)!=1||
+            int x=change.Cell.X,y=change.Cell.Y,index=y*10+x,position=y*16+x;
+            if(overlay.Overlay[index]!=change.Before||
+                physics(change.Before)!=1||physics(change.After) is not(0 or 1)||
+                !NativeCellReplacement.Ordinary(change.After)||
                 entities.Any(e=>e.Position==position)||
-                incoming.Any(w=>w.ArrivalX/16==x&&Math.Abs(w.ArrivalY/16-y)<=1)||
-                BoundaryAlias(evidence,position,owner))
-                throw new InvalidDataException("Tree overlaps other native records or has unresolved underlying ground.");
+                incoming.Any(w=>w.ArrivalX/16==x&&Math.Abs(w.ArrivalY/16-y)<=1))
+                throw new InvalidDataException("Reconstructed object, authored graphic or collision is unresolved.");
             edits.Add(new(overlay.OverlayStorage.Bank*BankedRomReader.BankSize+
-                overlay.OverlayStorage.Start+index,before,room.Stream.Floor));
+                overlay.OverlayStorage.Start+index,change.Before,change.After));
         }
         return new(EncodedPosition(member.Start),macro.Id,edits.AsReadOnly(),command.Offset);
     }

@@ -32,6 +32,8 @@ internal static class NativeMacroTests
         Put(fixture, 0x1113, 0x32,0x7D,0xC6,0x10,0x6F);
         Put(fixture, 0x1129, 0x22);
         Put(fixture, 0x113B, 0x77);
+        foreach(int offset in new[]{1,11,29,47}) Put(fixture,0x1100+offset,0xFE,0x10);
+        foreach(int offset in new[]{25,43}) Put(fixture,0x1100+offset,0xFE,0x8A);
         Put(fixture, 0x101A, 0xCD);
         Pointer(fixture, 0x101B, 0x1100);
         Put(fixture, 0x1022, 0x16, 0xF1);
@@ -68,10 +70,13 @@ internal static class NativeMacroTests
             definitions[1].Cells[1].X == -1 && definitions[1].Cells[1].Y == 2 &&
             definitions[5].ContextRule == NativeMacroContextRule.RoomStatus &&
             definitions[5].Cells[1].MetatileCandidates.SequenceEqual(new byte[] { 21,31 }));
+        var wrongThreshold=fixture.ToArray();
+        Put(wrongThreshold,0x1102,0x11);
         var wrongAddress=fixture.ToArray();
         Put(wrongAddress,0x1002,0x12);
         Put(fixture, 0x1200 + 0x40 + 0x22, 0);
         check("native-macro-malformed", Reject(() => NativeOverworldMacros.Read(new BankedRomReader(fixture)))&&
-            Reject(()=>NativeOverworldMacros.Read(new BankedRomReader(wrongAddress))));
+            Reject(()=>NativeOverworldMacros.Read(new BankedRomReader(wrongAddress)))&&
+            Reject(()=>NativeOverworldMacros.Read(new BankedRomReader(wrongThreshold))));
     }
 }
