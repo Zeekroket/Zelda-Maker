@@ -20,6 +20,8 @@ if (args.Length != 0)
         "--local-rom" => NativeReaderTests.LocalProbe(args[1]),
         "--local-inventory" => NativeModelTests.LocalProbe(args[1]),
         "--local-graphics" => LadxGraphicsTests.LocalProbe(args[1]),
+        "--local-workflow" => LocalWorkflowProbe.Run(args[1]),
+        "--local-tree-removal" => LocalWorkflowProbe.FindTreeRemoval(args[1]),
         _ => 2
     };
 
@@ -102,6 +104,7 @@ GraphicDraftEditorTests.Run(Check);
 NativeFootprintEvidenceTests.Run(Check);
 ProjectDocumentTests.Run(Check);
 NativeRomBuildTests.Run(Check);
+ExternalEmulatorTests.Run(Check);
 return 0;
 
 static bool NavigateAndVerify(EditorSession session, RoomId room, ProjectState expected)

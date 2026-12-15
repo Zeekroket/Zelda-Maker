@@ -144,6 +144,68 @@ public sealed class OverworldAssetCatalog
         return Assets.Single(a=>a.Kind==OverworldAssetKind.OverlayTile && a.NativeId==overlay[y*10+x]);
     }
 
+    // A removal operation is not a selectable catalog asset.
+    private byte? RemovalFloor(AssetRoomContext room)
+    {
+        if(room.Alternate) return null;
+        return renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
+            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream?.Floor;
+    }
+
+    public OverworldAssetDefinition? RemovalGround(AssetRoomContext room) =>
+        RemovalFloor(room) is byte floor?Assets.SingleOrDefault(a=>
+            a.Kind==OverworldAssetKind.OverlayTile&&a.NativeId==floor):null;
+
+    public DraftAppearance? RemovalAppearance(AssetRoomContext room,int page,Cell anchor)
+    {
+        if(room.Alternate) return null;
+        var stream=renderer.Inventory.Rooms.SingleOrDefault(r=>r.Group==NativeRoomGroup.Overworld&&
+            r.Slot==room.Slot&&r.Evidence==RoomEvidence.Primary)?.Stream;
+        if(stream is null) return null;
+        try
+        {
+            var evidence=NativeFootprintEvidence.Read(renderer,room);
+            var (owner,member)=NativeTreePlacement.FindMember(evidence,anchor);
+            if(NativeTreePlacement.RemovalAnchor(evidence,anchor)!=anchor) return null;
+            var changes=NativeRoomReplay.Remove(stream,evidence,owner,member);
+            var cells=changes.Select(c=>new FootprintCell(c.Cell.X-anchor.X,c.Cell.Y-anchor.Y)).ToArray();
+            int left=cells.Min(c=>c.X),top=cells.Min(c=>c.Y);
+            int width=(cells.Max(c=>c.X)-left+1)*16,height=(cells.Max(c=>c.Y)-top+1)*16;
+            var pixels=new CgbPixel[width*height];
+            for(int i=0;i<changes.Count;i++)
+            {
+                if(renderer.RenderMetatile(room.Slot,changes[i].After,page,room.Alternate).CompleteFrame() is not CgbFrame tile)
+                    return null;
+                for(int y=0;y<16;y++)
+                    for(int x=0;x<16;x++)
+                        pixels[((cells[i].Y-top)*16+y)*width+(cells[i].X-left)*16+x]=tile.At(x,y);
+            }
+            return new(cells,new CgbFrame(width,height,pixels));
+        }
+        catch(InvalidDataException) { return null; }
+    }
+
+    // Only the visible part is represented in the editor/project footprint.
+    // This does not authorize removal; the native planner checks the command.
+    public static DraftAppearance? RemovalFloorAppearance(CgbFrame tile,Cell anchor)
+    {
+        if(!NativeTreePlacement.HasVisibleAnchor(anchor)||tile.Width!=16||tile.Height!=16) return null;
+        int columns=Math.Min(2,10-anchor.X),rows=Math.Min(2,8-anchor.Y);
+        var cells=Enumerable.Range(0,rows).SelectMany(y=>
+            Enumerable.Range(0,columns).Select(x=>new FootprintCell(x,y))).ToArray();
+        return RemovalFloorAppearance(tile,cells);
+    }
+
+    public static DraftAppearance? RemovalFloorAppearance(CgbFrame tile,IReadOnlyList<FootprintCell> cells)
+    {
+        if(cells.Count==0||tile.Width!=16||tile.Height!=16||cells.Any(c=>c.X<0||c.Y<0)) return null;
+        int width=(cells.Max(c=>c.X)+1)*16,height=(cells.Max(c=>c.Y)+1)*16;
+        var pixels=new CgbPixel[width*height];
+        for(int y=0;y<height;y++)
+            for(int x=0;x<width;x++) pixels[y*width+x]=tile.At(x%16,y%16);
+        return new(cells,new CgbFrame(width,height,pixels));
+    }
+
     public OverworldAssetPreview Preview(OverworldAssetDefinition asset, AssetRoomContext room, int page,
         byte? inheritedTileset = null)
     {
