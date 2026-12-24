@@ -152,6 +152,10 @@ On Windows, start the editor, select an authorized exact ROM, create a project, 
 
 One focused issue, branch and PR per coherent change; product-owned regression through M8-Dev, exact-head CI, explicit maintainer approval before squash merge, then close issue and update roadmap/handover. Signing, local authorized ROM/Windows/gameplay/hardware checks, scope/architecture changes and merge approval require maintainer intervention as applicable. Preserve existing legacy/reference evidence. Next: R01-WP-01 after planning PR merge.
 
+## Future roadmap — planned extensions
+
+- **Play From Here** ([#58](https://github.com/Zeekroket/Zelda-Maker/issues/58)): launch an isolated test session directly in the selected room, including dungeon contexts, with optional test start position and inventory. Preserve the project, original ROM and normal save state. Plan after delivery of the functional editor; no implementation or acceptance scope change in Roadmap 01.
+
 ---
 
 # Historical roadmap
